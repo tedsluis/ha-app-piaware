@@ -11,8 +11,8 @@ Stop at the end of every phase and wait for the owner's approval.
 | 0 Exploration | done and approved 2026-12-23 |
 | 1 Skeleton | done and approved 2026-12-23 |
 | 2 Image with the software | done and approved 2026-12-23 |
-| 3 Configuration and services | done 2026-12-23, waiting for approval |
-| 4 Install on Home Assistant, test with the stick | not started (needs explicit approval) |
+| 3 Configuration and services | done 2026-12-23, approved |
+| 4 Install on Home Assistant, test with the stick | in progress 2026-12-23: waiting for the user (claim, position, unplug test) |
 | 5 Hardening | not started |
 | 6 Contract and fixtures | not started |
 | 7 CI, releases, upgrade path | not started (push/publish needs approval) |
@@ -147,6 +147,45 @@ Phase 4 needs explicit approval. First step there: full backup
 `pre-piaware-installatie`, then copy `piaware/` to `/addons/piaware` on the Yellow, reload
 the store, install (the Supervisor builds the arm64 image on the Yellow). Before that,
 decide whether `device_serial` is set to the serial of the stick (the assignment says yes).
+
+## Phase 4 (in progress)
+
+Approved 2026-12-23. Done on the Yellow, version 0.3.0 (commit `97d0e19`):
+
+- Backup `pre-piaware-installatie-20261223` (`a72222c1`, full, encrypted,
+  1739 MB, 11 apps, job without errors). Recovery key in
+  `~/ha-mgmt/backups/.pre-piaware-installatie-20261223.key` (mode 0600).
+- `piaware/` copied to `/addons/piaware` (38 files, checksums equal to the
+  commit), store reloaded, app `local_piaware` installed. Build time on the
+  Yellow: 1 min 30 s. Rebuild with cached layers: 12 s. Rating shown: 7.
+- Options: `device_serial` set to the stick's serial, `feeder_id` empty.
+
+Evidence (step 5 and later):
+
+| Check | Result |
+|---|---|
+| Stick found and opened | `rtlsdr: using device #0: Generic RTL2832U`, R820T tuner found |
+| Kernel driver detached | log `Detached kernel driver`; interface driver `dvb_usb_rtl28xxu` -> `usbfs` |
+| `aircraft.json` refreshes every second | four reads one second apart: `now` +1.0 s, `messages` +100 each, 6 aircraft with position |
+| piaware connected to FlightAware | TLS validated, `logged in to FlightAware as user guest`, new feeder ID received and masked in the log, messages sent |
+| Endpoints on 8081 | `/`, `/data/aircraft.json`, `/data/receiver.json`, `/data/stats.json`, `/status.json`, `/health` all 200; `/data/` 403; port 8080 from another container 403 |
+| Position | taken from Home Assistant (`homeassistant_api` works), not logged |
+| Feeder ID survives restart and rebuild | hash of the ID equal before, after `ha apps restart` and after `ha apps rebuild` |
+| Kernel driver after stop | `dvb_usb_rtl28xxu` takes the stick back, `/dev/swradio0` returns; next start detaches again |
+| Load after 10 minutes | about 5 % CPU, 16 MB memory |
+| Host log | only the driver attach/detach lines; no hub or undervoltage messages |
+| `ha resolution info` | unchanged (only `rpi_firmware_update_blocked`) |
+
+Still open: the user claims the feeder and sets the position on
+FlightAware, then check MLAT sync; the user unplugs and replugs the stick;
+whether the claim page recognises the feeder without the ID in the URL.
+
+Cosmetic findings for a later phase: lighttpd logs
+`open /etc/mime.types: No such file or directory` (content types are
+correct anyway); `status.json` shows MLAT red until the feeder is claimed.
+
+Rollback: `ha apps uninstall local_piaware`, remove `/addons/piaware`,
+`ha store reload`. The kernel driver takes the stick back by itself.
 
 ## Notes for the next session
 
