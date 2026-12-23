@@ -1,0 +1,14 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# Placeholder service for the skeleton (phase 1): logs one line and idles.
+# Replaced by the real services in phase 3.
+# ==============================================================================
+
+# Options are read from the file the Supervisor writes, not through its API,
+# so the container also starts in a test without a Supervisor.
+log_level="$(jq -r '.log_level // "info"' /data/options.json 2>/dev/null || echo info)"
+bashio::log.level "${log_level}"
+bashio::log.info "Hello from the PiAware app skeleton, nothing is running yet."
+
+exec sleep infinity

@@ -1,0 +1,17 @@
+---
+# https://contributors.home-assistant.io/apps/reference/configuration/
+name: PiAware
+version: "0.1.0"
+slug: piaware
+description: >-
+  ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware map
+url: "https://github.com/tedsluis/ha-app-piaware/tree/main/piaware"
+arch:
+  - aarch64
+  - amd64
+init: false
+stage: experimental
+options:
+  log_level: info
+schema:
+  log_level: "list(trace|debug|info|notice|warning|error|fatal)"

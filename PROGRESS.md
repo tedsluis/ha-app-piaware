@@ -8,8 +8,8 @@ Stop at the end of every phase and wait for the owner's approval.
 
 | Phase | Status |
 |---|---|
-| 0 Exploration | done 2026-12-23, waiting for approval |
-| 1 Skeleton | not started |
+| 0 Exploration | done and approved 2026-12-23 |
+| 1 Skeleton | done 2026-12-23 except the arm64 smoke test (needs qemu), waiting for approval |
 | 2 Image with the software | not started |
 | 3 Configuration and services | not started |
 | 4 Install on Home Assistant, test with the stick | not started (needs explicit approval) |
@@ -23,25 +23,37 @@ Stop at the end of every phase and wait for the owner's approval.
 Done, read-only. Results in `docs/verkenning.md`, decisions in `docs/decisions.md`.
 Nothing was changed on the Yellow. Nothing was pushed.
 
-### Open questions for the owner
+Owner's answers (2026-12-23): qemu on the workstation (D15), web server split (D8), position
+from Home Assistant (D10), `-cachedir` (D5). Still open, to decide before phase 5: test
+without the capabilities by Supervisor feature flags or with `podman --cap-drop` only.
 
-1. **aarch64 build.** Either install `qemu-user-static` on the workstation (owner does this,
-   needs sudo), so both architectures build and smoke-test locally from phase 1; or build
-   aarch64 only on the Yellow through the Supervisor in phase 4. Proposal: qemu, because
-   otherwise the first aarch64 build happens on the production system.
-2. **Web server split (D8).** Ingress port restricted to `172.30.32.2` plus an internal port
-   8081 for the integration and the watchdog. Agree, or keep everything on 8080?
-3. **Position (D10).** Take it from Home Assistant (`homeassistant_api: true`) or options only?
-4. **`-cachedir /data/piaware` (D5)** instead of a symlink from `/var/cache/piaware`.
-5. **Capability test in phase 5.** Switching on the Supervisor feature flags
-   `app_drop_net_raw` and `app_reduced_capabilities` affects all apps. Alternative: test
-   with `podman --cap-drop` only. To decide before phase 5.
+## Phase 1
+
+Done: tree from 5.1 (without `apparmor.txt`, see D16, and without `docs/CONTRACT.md`,
+phase 6), minimal `config.yaml` (version 0.1.0, option `log_level`), Dockerfile with the
+pinned base image and a `hello` service under s6-rc.d, translations (en, nl), icon and logo,
+lint workflow, `tests/lint.sh`, `tests/build.sh`, `tests/smoke.sh`.
+
+Evidence:
+
+- `tests/lint.sh`: hadolint, shellcheck, yamllint and the app linter all ok.
+- `tests/build.sh amd64`: image builds (113 MB), smoke test passed.
+- `tests/build.sh arm64`: image builds (the Dockerfile has no `RUN` yet), but the container
+  cannot start: `exec format error`, because `qemu-user-static` is not installed.
+
+### Open
+
+1. Owner installs qemu: `sudo dnf install qemu-user-static-aarch64`. Then run
+   `tests/build.sh arm64`; it must end with `smoke test passed (arm64)`.
+2. Licence MIT (D17): confirm or change.
+3. The GitHub workflow has not run; nothing is pushed.
 
 ### Next step
 
-After approval: phase 1. Create the tree from 5.1 with a minimal `config.yaml`, a Dockerfile
-with the pinned base image and a "hello" service, translations, icon and logo; add the
-linters as `podman` containers and a lint workflow.
+After approval and a passing arm64 smoke test: phase 2. Work out the Dockerfile per 5.3:
+arm64 from the FlightAware apt repository, amd64 from source in a builder stage; then the
+smoke tests from the assignment (`dump1090-fa --version`, `piaware -v`, `rtl_test`, start
+with `receiver_type: external`). Check that the image has no `/etc/init.d/dump1090*` (D5).
 
 ## Notes for the next session
 

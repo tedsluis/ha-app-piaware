@@ -42,7 +42,7 @@ Debian builds `rtl-sdr` 2.0.2-2 with `-DDETACH_KERNEL_DRIVER=ON`, so the library
 - piaware runs with `-plainlog -statusfile <tmpfs>/status.json -cachedir /data/piaware`.
   Using `-cachedir` directly replaces the symlink from `/var/cache/piaware` that the
   assignment describes; the result (all state in `/data`) is the same with one moving part
-  less. **Deviation from 5.5, to be confirmed by the owner.**
+  less. Deviation from 5.5 of the assignment, approved by the owner on 2026-12-23.
 
 ## D6. External Beast source — decided
 
@@ -61,7 +61,7 @@ logs when the source is unreachable; the container keeps running.
 `/run` is not a tmpfs in an app container on this system, so the alternative from the
 assignment does not apply. To be re-checked in the running container in phase 4.
 
-## D8. Web server access — decided, with an open point
+## D8. Web server access — decided
 
 The ingress guide requires the ingress port to accept connections from `172.30.32.2` only.
 The integration, however, must reach the JSON over the internal network. Therefore two
@@ -71,9 +71,9 @@ listeners:
 - port 8081 (internal only, never published): `/data/*.json`, `/status.json`, `/health`,
   read-only, for the integration and the watchdog.
 
-**Open:** the assignment puts the watchdog and the optional host port on 8080. With this
-split the watchdog URL becomes `http://[HOST]:[PORT:8081]/health`, and the optional host
-port for SkyAware needs its own unrestricted listener or is dropped. The owner decides.
+Approved by the owner on 2026-12-23. The watchdog URL becomes
+`http://[HOST]:[PORT:8081]/health`. How the optional host port for SkyAware is served (its
+own unrestricted listener, or dropped) is settled in phase 3.
 
 ## D9. Feeder ID — decided
 
@@ -82,17 +82,13 @@ piaware itself logs `my feeder ID is <full id>` when it receives a new one. The 
 service therefore pipes its log through a filter that masks every UUID to its first eight
 characters. The same filter protects against other lines that contain the ID.
 
-## D10. Receiver position — open
+## D10. Receiver position — decided
 
-Two options:
-
-1. Options only: the user fills in `latitude` and `longitude`; empty means no position
-   (no distance, no range rings). No extra rights.
-2. Take the position from Home Assistant when the options are empty. This needs
-   `homeassistant_api: true`, which lets the app act as an administrator on Core.
-
-Proposal: option 2, because the security rating does not change and the app only does one
-`GET /api/config` at start-up; the token never leaves the container. The owner decides.
+When `latitude` and `longitude` are empty, the app takes the position from Home Assistant
+with one `GET /api/config` at start-up. This needs `homeassistant_api: true`, which lets the
+app act as an administrator on Core. Accepted because the security rating does not change,
+the token never leaves the container and the app makes no other call. Approved by the owner
+on 2026-12-23.
 
 ## D11. Backup mode — decided
 
@@ -112,4 +108,25 @@ not just cosmetic. Both only act when the user has switched on Watchdog for the 
 Code, comments, commit messages and user documentation are in English.
 `docs/verkenning.md` and the phase reports are in Dutch, for the owner.
 
-## D14. Versioning — to be written in phase 7
+## D14. Options are read from `/data/options.json` — decided
+
+Scripts read the options with `jq` from the file the Supervisor writes, not with
+`bashio::config`. bashio 0.20.0 fetches the options through the Supervisor API, which makes
+the container unusable in a test without a Supervisor. bashio is still used for logging.
+
+## D15. aarch64 builds — decided
+
+Both architectures are built and smoke-tested on the workstation with `podman`; arm64 runs
+under `qemu-user-static`, which the owner installs. Approved on 2026-12-23.
+
+## D16. AppArmor profile comes in phase 5 — decided
+
+Until then there is no `apparmor.txt`, so the app runs under the default Docker profile.
+An untested profile in the first install on real hardware would mix two sources of failure.
+
+## D17. Licence — proposed
+
+MIT for the files in this repository. The image bundles software under other licences
+(dump1090-fa: GPL-2.0-or-later, piaware: BSD); these are listed in phase 8.
+
+## D18. Versioning — to be written in phase 7
