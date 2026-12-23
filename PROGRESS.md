@@ -181,9 +181,19 @@ blocked" tiles in the panel because Home Assistant sends
 `Referrer-Policy: no-referrer` (D22). Fixed with a meta element; update took
 66 s, feeder ID unchanged. The user confirmed at 19:01 that the map loads.
 
-Still open: the user claims the feeder and sets the position on
-FlightAware, then check MLAT sync; the user unplugs and replugs the stick;
-whether the claim page recognises the feeder without the ID in the URL.
+Claimed by the user at 19:11: piaware logged in again under the user's
+account, `unclaimed_feeder_id` gone from `status.json`, mlat-client started.
+MLAT: amber ("Local clock source is unstable") at 19:13, green
+("Multilateration synchronized") at 19:17 and 19:18, one MLAT aircraft in
+`aircraft.json`. After the location update piaware tried to restart
+dump1090 and logged that it found no service, as designed.
+
+Still open: the user unplugs and replugs the stick. Whether the claim page
+recognises the feeder without the ID in the URL was not examined.
+
+Findings for phase 5: the log hint about the claim button is still printed
+after the feeder is claimed; the mlat-client start line shows the
+`--udp-transport` server address and session key (not the feeder ID).
 
 Cosmetic findings for a later phase: lighttpd logs
 `open /etc/mime.types: No such file or directory` (content types are
