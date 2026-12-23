@@ -28,18 +28,18 @@ profile piaware flags=(attach_disconnected,mediate_deleted) {
   unix,
 
   # The image: read and run, never write
+  / r,
   /init rix,
-  /{,usr/}{,s}bin/** mrix,
-  /{,usr/}lib{,64}/** mrix,
-  /usr/local/** mrix,
-  /usr/share/** r,
-  /usr/include/** r,
-  /package/** mrix,
-  /command/** mrix,
+  /{bin,sbin,lib,lib64}/{,**} mrix,
+  /usr/{,**} r,
+  /usr/{bin,sbin,lib,lib64,libexec,local}/** mrix,
+  /package/{,**} mrix,
+  /command/{,**} mrix,
   /etc/{,**} r,
   /etc/s6-overlay/** rix,
   /var/{,**} r,
-  / r,
+  /home/{,**} r,
+  /root/{,**} r,
 
   # Written at start-up by the init service
   /etc/piaware.conf* rw,
