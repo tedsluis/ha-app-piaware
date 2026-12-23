@@ -168,4 +168,31 @@ pages with "403 Access blocked" tiles (seen on the Yellow on 2026-12-23). The bu
 A meta element overrides the header for that document. Tile servers then see only the origin
 of the Home Assistant page, not the ingress path with its token.
 
+## D23. Hardening results — decided (phase 5)
+
+- **AppArmor (D16).** `piaware/apparmor.txt` lists what the app may do; there is no blanket
+  `file,` rule. The image is read-only for the app, writes go to `/data`, `/tmp`, `/run` and
+  `/etc/piaware.conf`. Devices: only `/dev/bus/usb`. Capabilities: chown, dac_override,
+  dac_read_search, fowner, kill, setgid, setpcap, setuid, all for s6-overlay and the init
+  service. The HAOS kernel does not log denials, so a profile is debugged with a throw-away
+  container: `docker run --rm --network none --security-opt apparmor=local_piaware ...`.
+- **The Supervisor loads a profile only on install and update**, not on rebuild. A changed
+  profile therefore needs a new version. Once, the first start after such an update still
+  failed and a second start worked (0.4.0 to 0.4.1); to be checked again in phase 7.
+- **Decoder user (D18).** With the stick the decoder keeps uid 0, because the USB device
+  nodes are `root:root 0664` and belong to the host. It starts through
+  `setpriv --bounding-set -all --inh-caps -all --no-new-privs`: no capabilities at all.
+  Detaching the kernel driver works without capabilities. All other long-running processes
+  run as `piaware`, `www-data`, `dump1090` (external) or `nobody`.
+- **Capabilities the Supervisor plans to drop.** The tests always start the container with
+  `--cap-drop` for AUDIT_WRITE, MKNOD, NET_RAW and SETFCAP. Not tested on the Yellow: the
+  feature flags there apply to every app.
+- **Health (D12).** Shown on the Yellow: with Watchdog on, the Supervisor restarts the app
+  when the container turns `unhealthy` (100 s after the decoder froze) and when the
+  container exits with an error (after 20 s, then 40 s). With Watchdog off it does neither.
+  The `HEALTHCHECK` is the only thing that reports a hanging decoder; there is no `watchdog`
+  key.
+- **Ingress.** The Supervisor sends `X-Ingress-Path`, not `X-Forwarded-Prefix`. The app needs
+  neither: every path in SkyAware is relative.
+
 ## D21. Versioning — to be written in phase 7

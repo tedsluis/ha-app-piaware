@@ -12,8 +12,8 @@ Stop at the end of every phase and wait for the owner's approval.
 | 1 Skeleton | done and approved 2026-12-23 |
 | 2 Image with the software | done and approved 2026-12-23 |
 | 3 Configuration and services | done 2026-12-23, approved |
-| 4 Install on Home Assistant, test with the stick | done 2026-12-23, waiting for approval |
-| 5 Hardening | not started |
+| 4 Install on Home Assistant, test with the stick | done 2026-12-23, approved |
+| 5 Hardening | done 2026-12-23, waiting for approval |
 | 6 Contract and fixtures | not started |
 | 7 CI, releases, upgrade path | not started (push/publish needs approval) |
 | 8 Documentation and handover | not started |
@@ -218,6 +218,41 @@ correct anyway); `status.json` shows MLAT red until the feeder is claimed.
 
 Rollback: `ha apps uninstall local_piaware`, remove `/addons/piaware`,
 `ha store reload`. The kernel driver takes the stick back by itself.
+
+## Phase 5
+
+Approved 2026-12-23. Version on the Yellow: 0.4.2. Details in D23.
+
+- Backup `pre-piaware-verharding-20261223` (`4b3da400`, full, encrypted, no
+  job errors); key in `~/ha-mgmt/backups/` (mode 0600).
+- Lint, options, smoke and persistence tests pass on amd64 and arm64, now
+  without AUDIT_WRITE, MKNOD, NET_RAW and SETFCAP.
+
+| Check on the Yellow | Result |
+|---|---|
+| Security rating | 8 (`apparmor: profile`); container runs under `local_piaware (enforce)` |
+| Rights per process | decoder uid 0 with no capabilities; piaware, faup1090, mlat-client as `piaware`; lighttpd as `www-data`; log filter and idle relay as `nobody` |
+| Host ports | none published (`PortBindings` empty) |
+| Ingress through the Supervisor | `/`, scripts, flags, `/data/*.json`, `/status.json`, `/health` 200; 401 without session; no absolute paths |
+| Watchdog off, decoder frozen | `/health` 503 after 60 s, container `unhealthy` after 2 min, no restart |
+| Watchdog on, decoder frozen | Supervisor: "Watchdog found app PiAware is unhealthy, restarting" after 100 s; same feeder ID |
+| Watchdog on, stick not found (wrong serial) | app stops after 5 attempts (about 30 s); Supervisor restarts it after 20 s, then 40 s |
+| Backup and restore of this app only | backup `892b13e1` (67 MB); app uninstalled (data gone), restored in 17 s: same feeder ID hash, same options hash, Watchdog on, profile active, healthy |
+| `ha resolution info` | unchanged |
+
+Incident: the first profile (0.4.0) denied listing `/usr/lib/`, so piaware
+could not find its Tcl packages and the app was down from about 22:36 to
+22:42. Fixed in 0.4.1.
+
+Deviations: `X-Forwarded-Prefix` does not exist in the Supervisor
+(`X-Ingress-Path` does); the capability test ran on the workstation only;
+Watchdog is now switched on for the app on the Yellow.
+
+Left on the Yellow: test backup `892b13e1`, and the image
+`local/aarch64-addon-piaware:0.4.1` that the Supervisor did not clean up.
+
+Open for the user: repeat the unplug test with the stick away for a minute
+(optional; the wrong-serial test covers the same path).
 
 ## Notes for the next session
 
