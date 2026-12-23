@@ -176,6 +176,11 @@ Evidence (step 5 and later):
 | Host log | only the driver attach/detach lines; no hub or undervoltage messages |
 | `ha resolution info` | unchanged (only `rpi_firmware_update_blocked`) |
 
+Update to 0.3.1 on the Yellow (17:47): OpenStreetMap served "403 Access
+blocked" tiles in the panel because Home Assistant sends
+`Referrer-Policy: no-referrer` (D22). Fixed with a meta element; update took
+66 s, feeder ID unchanged. Not yet confirmed in the browser by the user.
+
 Still open: the user claims the feeder and sets the position on
 FlightAware, then check MLAT sync; the user unplugs and replugs the stick;
 whether the claim page recognises the feeder without the ID in the URL.
