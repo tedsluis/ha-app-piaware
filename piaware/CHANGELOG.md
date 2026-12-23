@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Own AppArmor profile.
+- The decoder runs without capabilities.
+- The log no longer shows the address and key of the MLAT server, and the hint
+  about claiming is only printed while the feeder is unclaimed.
+- The pause before a crashed service restarts is no longer cut short.
+
 ## 0.3.1
 
 - The OpenStreetMap layer works in the sidebar: the page sends a referrer again.

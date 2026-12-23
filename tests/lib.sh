@@ -99,11 +99,13 @@ MOCK
 }
 
 # start_app: start the app container with the current ${DATA}/options.json
+# The app must work without the capabilities the Supervisor plans to drop.
 start_app() {
     "${ENGINE}" rm -f "${APP}" >/dev/null 2>&1 || true
     "${ENGINE}" run -d --name "${APP}" --platform "linux/${ARCH}" \
         --network "${NETWORK}:ip=${APP_IP}" \
         -e SUPERVISOR_TOKEN=test-token \
+        --cap-drop AUDIT_WRITE --cap-drop MKNOD --cap-drop NET_RAW --cap-drop SETFCAP \
         --tmpfs /tmp -v "${DATA}:/data:z" "${IMAGE}" >/dev/null
 }
 

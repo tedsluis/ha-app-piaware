@@ -1,0 +1,76 @@
+#include <tunables/global>
+
+# AppArmor profile of the PiAware app. The Supervisor renames the profile to the
+# slug of the installed app. Everything that is not listed is denied.
+profile piaware flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  # s6-overlay starts as root, prepares the directories and drops to the
+  # service users; the decoder gives up its capabilities with setpriv
+  capability chown,
+  capability dac_override,
+  capability dac_read_search,
+  capability fowner,
+  capability kill,
+  capability setgid,
+  capability setpcap,
+  capability setuid,
+
+  # FlightAware, the Supervisor API, the local Beast ports and the web server
+  network inet stream,
+  network inet dgram,
+  network inet6 stream,
+  network inet6 dgram,
+  # libusb listens for hot-plug events
+  network netlink raw,
+
+  signal,
+  unix,
+
+  # The image: read and run, never write
+  /init rix,
+  /{,usr/}{,s}bin/** mrix,
+  /{,usr/}lib{,64}/** mrix,
+  /usr/local/** mrix,
+  /usr/share/** r,
+  /usr/include/** r,
+  /package/** mrix,
+  /command/** mrix,
+  /etc/{,**} r,
+  /etc/s6-overlay/** rix,
+  /var/{,**} r,
+  / r,
+
+  # Written at start-up by the init service
+  /etc/piaware.conf* rw,
+
+  # State of s6-overlay, the position file and the udev database of the host
+  /run/{,**} rwlkix,
+
+  # Volatile JSON and status files
+  /tmp/{,**} rwlk,
+  /dev/shm/{,**} rwlk,
+
+  # Options and the feeder ID
+  /data/{,**} rwlk,
+
+  # The RTL-SDR stick
+  /dev/bus/usb/{,**} rw,
+  /sys/{,**} r,
+
+  /dev/null rw,
+  /dev/zero rw,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  /dev/tty rw,
+  /dev/pts/* rw,
+  /dev/ptmx rw,
+  /dev/ r,
+  /dev/bus/ r,
+
+  @{PROC}/{,**} r,
+  owner @{PROC}/@{pid}/fd/* rw,
+  owner @{PROC}/@{pid}/task/@{tid}/comm rw,
+  owner @{PROC}/@{pid}/comm rw,
+}
