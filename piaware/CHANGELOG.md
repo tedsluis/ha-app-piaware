@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0
+## 0.4.1
 
 - Own AppArmor profile.
 - The decoder runs without capabilities.
