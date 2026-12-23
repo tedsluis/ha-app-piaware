@@ -12,7 +12,7 @@ Stop at the end of every phase and wait for the owner's approval.
 | 1 Skeleton | done and approved 2026-12-23 |
 | 2 Image with the software | done and approved 2026-12-23 |
 | 3 Configuration and services | done 2026-12-23, approved |
-| 4 Install on Home Assistant, test with the stick | in progress 2026-12-23: waiting for the user (claim, position, unplug test) |
+| 4 Install on Home Assistant, test with the stick | done 2026-12-23, waiting for approval |
 | 5 Hardening | not started |
 | 6 Contract and fixtures | not started |
 | 7 CI, releases, upgrade path | not started (push/publish needs approval) |
@@ -148,7 +148,7 @@ Phase 4 needs explicit approval. First step there: full backup
 the store, install (the Supervisor builds the arm64 image on the Yellow). Before that,
 decide whether `device_serial` is set to the serial of the stick (the assignment says yes).
 
-## Phase 4 (in progress)
+## Phase 4
 
 Approved 2026-12-23. Done on the Yellow, version 0.3.0 (commit `97d0e19`):
 
@@ -188,8 +188,25 @@ MLAT: amber ("Local clock source is unstable") at 19:13, green
 `aircraft.json`. After the location update piaware tried to restart
 dump1090 and logged that it found no service, as designed.
 
-Still open: the user unplugs and replugs the stick. Whether the claim page
+Unplug test (user, 22:13): host log shows `USB disconnect` at 22:13:35.9
+and the stick back at 22:13:40.6, so it was away for about 5 seconds.
+dump1090-fa logged `probably lost the USB device, bailing out` and exited
+(failure 1 of 5), was restarted at 22:13:42, detached the kernel driver and
+received again. piaware and mlat-client reconnected by themselves; MLAT was
+amber for a few minutes and green again at 22:18. The container was not
+restarted; `/health` gave 200 at 22:14:38.
+
+Not shown: an outage longer than the five restart attempts (about half a
+minute). By design the container then stops; whether the Supervisor brings
+it back belongs to the watchdog test in phase 5. Whether the claim page
 recognises the feeder without the ID in the URL was not examined.
+
+Phase 4 done 2026-12-23, waiting for approval.
+
+Further finding for phase 5: the `finish` scripts sleep 5 s (dump1090-fa)
+and 10 s (piaware), but s6 kills a finish script after 5 s
+(`finish script lifetime reached maximum value`); set `timeout-finish` or
+move the delay.
 
 Findings for phase 5: the log hint about the claim button is still printed
 after the feeder is claimed; the mlat-client start line shows the
