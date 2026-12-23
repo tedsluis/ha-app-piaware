@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Healthy when dump1090-fa has written aircraft.json in the last 60 seconds.
+set -euo pipefail
+
+file=/tmp/dump1090-fa/aircraft.json
+max_age=60
+
+[[ -f "${file}" ]] || exit 1
+age=$(($(date +%s) - $(stat -c %Y "${file}")))
+[[ "${age}" -lt "${max_age}" ]]

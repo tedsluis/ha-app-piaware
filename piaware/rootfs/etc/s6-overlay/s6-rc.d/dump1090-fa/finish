@@ -1,0 +1,25 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# Stop the container when the decoder keeps failing; a single crash is restarted.
+# ==============================================================================
+readonly EXIT_CODE="${1}"
+readonly COUNT_FILE=/run/dump1090-fa.failures
+readonly MAX_FAILURES=5
+
+# 256 means killed by a signal, which is the normal way to be stopped
+if [[ "${EXIT_CODE}" -eq 0 || "${EXIT_CODE}" -eq 256 ]]; then
+    exit 0
+fi
+
+failures=$(($(cat "${COUNT_FILE}" 2>/dev/null || echo 0) + 1))
+echo "${failures}" > "${COUNT_FILE}"
+
+if [[ "${EXIT_CODE}" -eq 64 || "${failures}" -ge "${MAX_FAILURES}" ]]; then
+    bashio::log.fatal "dump1090-fa failed ${failures} time(s), last exit code ${EXIT_CODE}; stopping the app"
+    echo 1 > /run/s6-linux-init-container-results/exitcode
+    exec /run/s6/basedir/bin/halt
+fi
+
+bashio::log.warning "dump1090-fa exited with code ${EXIT_CODE} (failure ${failures} of ${MAX_FAILURES}), restarting in 5 seconds"
+sleep 5

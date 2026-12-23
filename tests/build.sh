@@ -17,7 +17,7 @@ IMAGE="localhost/piaware:${VERSION}-${ARCH}"
 
 echo "==> build ${IMAGE}"
 # The same build arguments and labels the Supervisor passes for a local build
-"${ENGINE}" build --platform "linux/${ARCH}" \
+"${ENGINE}" build --format docker --platform "linux/${ARCH}" \
     --build-arg "BUILD_ARCH=${BUILD_ARCH}" --build-arg "BUILD_VERSION=${VERSION}" \
     --label "io.hass.version=${VERSION}" --label "io.hass.arch=${BUILD_ARCH}" \
     --label "io.hass.type=app" \

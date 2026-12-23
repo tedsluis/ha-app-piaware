@@ -1,5 +1,30 @@
 ---
 configuration:
+  receiver_type:
+    name: Receiver type
+    description: >-
+      RTL-SDR stick, or an external Beast source on the network.
+  external_host:
+    name: External host
+    description: >-
+      Host name or address of the Beast source. Only used with an external receiver.
+  external_port:
+    name: External port
+    description: >-
+      Port of the Beast source. Only used with an external receiver.
+  device_serial:
+    name: Stick serial number
+    description: >-
+      Serial number of the RTL-SDR stick. Empty means the first stick.
+  gain:
+    name: Gain
+    description: >-
+      autogain (adaptive), max, or a number in dB.
+  ppm:
+    name: Frequency correction
+    description: >-
+      Correction of the stick in ppm.
   log_level:
     name: Log level
-    description: How much the app writes to its log.
+    description: >-
+      How much the app writes to its log.

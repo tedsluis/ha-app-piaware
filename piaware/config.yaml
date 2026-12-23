@@ -1,7 +1,7 @@
 ---
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: PiAware
-version: "0.1.0"
+version: "0.2.0"
 slug: piaware
 description: >-
   ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware map
@@ -11,7 +11,17 @@ arch:
   - amd64
 init: false
 stage: experimental
+tmpfs: true
 options:
+  receiver_type: rtlsdr
+  gain: autogain
+  ppm: 0
   log_level: info
 schema:
+  receiver_type: "list(rtlsdr|external)"
+  external_host: "str?"
+  external_port: "port?"
+  device_serial: "str?"
+  gain: "match(^(autogain|max|[0-9]{1,2}(\\.[0-9])?)$)"
+  ppm: "int(-200,200)"
   log_level: "list(trace|debug|info|notice|warning|error|fatal)"

@@ -9,8 +9,8 @@ Stop at the end of every phase and wait for the owner's approval.
 | Phase | Status |
 |---|---|
 | 0 Exploration | done and approved 2026-12-23 |
-| 1 Skeleton | done 2026-12-23 except the arm64 smoke test (needs qemu), waiting for approval |
-| 2 Image with the software | not started |
+| 1 Skeleton | done 2026-12-23 for amd64, approved; arm64 smoke test still blocked (no qemu) |
+| 2 Image with the software | done 2026-12-23 for amd64; arm64 not built (no qemu), waiting for approval |
 | 3 Configuration and services | not started |
 | 4 Install on Home Assistant, test with the stick | not started (needs explicit approval) |
 | 5 Hardening | not started |
@@ -41,19 +41,61 @@ Evidence:
 - `tests/build.sh arm64`: image builds (the Dockerfile has no `RUN` yet), but the container
   cannot start: `exec format error`, because `qemu-user-static` is not installed.
 
+Licence MIT approved by the owner on 2026-12-23.
+
+## Phase 2
+
+Done: multi-stage Dockerfile (D3). The runtime stage installs dump1090-fa and piaware from
+the FlightAware apt repository on arm64 and from packages built in a builder stage on amd64,
+plus `rtl-sdr` (for `rtl_test`) and `socat` (for the relay, D6). Services `dump1090-fa`
+(with a `finish` script that stops the container after 5 failures or a configuration error)
+and `beast-relay`. `HEALTHCHECK` on the age of `aircraft.json`. Options `receiver_type`,
+`external_host`, `external_port`, `device_serial`, `gain`, `ppm`. Version 0.2.0.
+
+Evidence, amd64:
+
+- `tests/build.sh amd64`: builds in under 2 minutes, image 185 MB (base image 113 MB).
+- Pinned: base image by digest; piaware 11.1, dump1090-fa 11.1, tcllauncher 1.10,
+  mlat-client 0.2.13 (the build fails if `piaware_builder` pins something else);
+  FlightAware repository package 1.3 by SHA-256. Debian packages are not pinned:
+  librtlsdr0 2.0.2-2+b1, lighttpd 1.4.79-2, tcl-tls 1.8.0-2, socat 1.8.0.3-1+deb13u1.
+- Two builds without cache gave the same package list and the same checksums for
+  `dump1090-fa` and `piaware`.
+- `tests/smoke.sh`: `dump1090-fa --version` (11.1, RTL-SDR only), `piaware -v` (11.1),
+  `fa-mlat-client` and `faup1090` start, `rtl_test` reports no device, librtlsdr contains
+  `libusb_detach_kernel_driver`, no init scripts for dump1090/piaware, piaware updates off,
+  start with `receiver_type: external` to 192.0.2.1: container keeps running, logs
+  "No Beast data from 192.0.2.1:30005", writes `aircraft.json`, health check passes, decoder
+  runs as user `dump1090`, port 30005 listens, clean stop with exit code 0; an invalid
+  `receiver_type` stops the container with a clear error.
+- `tests/lint.sh`: all four linters ok.
+
+Not done: **arm64**. `qemu-user-static` is still not installed on the workstation
+(`rpm -qa 'qemu-user*'` is empty, no qemu entry in binfmt_misc), so the arm64 route (apt
+repository) is written but has never been built or run. Open risks on that route: the
+FlightAware packages are built for Raspberry Pi OS, not plain Debian; `piaware` needs
+`tcl-tls (>= 1.7.22-2+fa1)`; `dump1090-fa` pulls in the bladeRF, HackRF, LimeSDR and
+SoapySDR libraries, so the arm64 image will be larger.
+
+Notes:
+
+- `rsyslog` and `lighttpd` are installed as dependencies of the packages; rsyslog is never
+  started, lighttpd becomes the web server in phase 3.
+- amd64 has RTL-SDR support only (build profile `custom rtlsdr`); arm64 has all SDR types
+  of the official package.
+- In rtlsdr mode the decoder runs as root for now; least privilege is phase 3/5.
+
 ### Open
 
-1. Owner installs qemu: `sudo dnf install qemu-user-static-aarch64`. Then run
-   `tests/build.sh arm64`; it must end with `smoke test passed (arm64)`.
-2. Licence MIT (D17): confirm or change.
-3. The GitHub workflow has not run; nothing is pushed.
+1. Owner installs qemu: `sudo dnf install qemu-user-static-aarch64`. Then
+   `tests/build.sh arm64` must end with `smoke test passed (arm64)`. Until then phases 1
+   and 2 are only proven for amd64.
 
 ### Next step
 
-After approval and a passing arm64 smoke test: phase 2. Work out the Dockerfile per 5.3:
-arm64 from the FlightAware apt repository, amd64 from source in a builder stage; then the
-smoke tests from the assignment (`dump1090-fa --version`, `piaware -v`, `rtl_test`, start
-with `receiver_type: external`). Check that the image has no `/etc/init.d/dump1090*` (D5).
+After qemu: build and smoke-test arm64, fix what the apt route needs. After approval:
+phase 3 (all options from 5.4, `init-config`, piaware with the log filter of D9, lighttpd
+on 8080 and 8081, `/health`, tests with a mock Supervisor and a mock `/data`).
 
 ## Notes for the next session
 

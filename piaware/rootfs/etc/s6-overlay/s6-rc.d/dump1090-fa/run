@@ -1,0 +1,50 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# dump1090-fa: decodes 1090 MHz from the RTL-SDR stick, or runs without a
+# receiver when the data comes from an external Beast source.
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+
+bashio::log.level "$(option log_level info)"
+
+receiver_type="$(option receiver_type rtlsdr)"
+device_serial="$(option device_serial)"
+gain="$(option gain autogain)"
+ppm="$(option ppm 0)"
+
+args=(--quiet --fix --max-range 360
+    --net
+    --net-ro-port 30002 --net-sbs-port 30003
+    --net-bi-port "${BEAST_INPUT_PORT},30104" --net-bo-port 30005
+    --write-json "${JSON_DIR}")
+
+mkdir -p "${JSON_DIR}"
+
+case "${receiver_type}" in
+    rtlsdr)
+        args+=(--device-type rtlsdr --ppm "${ppm}")
+        if [[ -n "${device_serial}" ]]; then
+            args+=(--device "${device_serial}")
+        fi
+        case "${gain}" in
+            autogain) args+=(--gain 60 --adaptive-range) ;;
+            max) args+=(--gain 60) ;;
+            *) args+=(--gain "${gain}") ;;
+        esac
+        bashio::log.info "Starting dump1090-fa with the RTL-SDR stick"
+        # Root is needed to open the USB device
+        exec /usr/bin/dump1090-fa "${args[@]}"
+        ;;
+    external)
+        args+=(--device-type none)
+        chown dump1090 "${JSON_DIR}"
+        bashio::log.info "Starting dump1090-fa without a receiver (external Beast source)"
+        exec s6-setuidgid dump1090 /usr/bin/dump1090-fa "${args[@]}"
+        ;;
+    *)
+        bashio::log.fatal "Unknown receiver_type '${receiver_type}', use 'rtlsdr' or 'external'"
+        exit 64
+        ;;
+esac
