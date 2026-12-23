@@ -36,6 +36,8 @@ run shellcheck "${ENGINE}" run --rm -v "${PWD}:/work:ro,z" -w /work \
 run yamllint "${ENGINE}" run --rm -v "${PWD}:/work:ro,z" -w /work \
     "${YAMLLINT_IMAGE}" -c .yamllint .
 
+run fixtures tests/fixtures.sh
+
 if [[ -z "${LINT_SKIP_APP_LINTER:-}" ]]; then
     image="localhost/action-addon-linter:${APP_LINTER_COMMIT:0:12}"
     if ! "${ENGINE}" image exists "${image}" 2>/dev/null; then

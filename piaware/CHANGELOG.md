@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- `/health` reports the app version and the version of the JSON contract.
+
 ## 0.4.2
 
 - The log filter and the Beast relay no longer run as root.

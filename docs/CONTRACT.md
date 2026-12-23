@@ -1,0 +1,245 @@
+# Contract for a Home Assistant integration
+
+This document describes what the PiAware app offers to a Home Assistant
+integration: where to reach it, which endpoints exist and what they return.
+Contract version: **1** (reported by `/health` as `contract_version`).
+
+Everything here was measured on app version 0.5.0 with dump1090-fa 11.1 and
+piaware 11.1. Example responses are in [`tests/fixtures/`](../tests/fixtures/).
+
+## 1. Where the app is
+
+| Installation | Slug | Hostname |
+|---|---|---|
+| Local app (folder `/addons/piaware`) | `local_piaware` | `local-piaware` |
+| From `https://github.com/tedsluis/ha-app-piaware` | `367a24ff_piaware` | `367a24ff-piaware` |
+| Same repository added with `.git` at the end of the URL | `594f1800_piaware` | `594f1800-piaware` |
+
+The hostname is the slug with `_` replaced by `-`. The prefix of a repository
+install is a hash of the URL exactly as the user typed it, so an integration
+must not hard-code it.
+
+The base URL is `http://<hostname>:8081`. Port 8081 is not published on the
+host by default; it is reachable from Home Assistant Core and from other apps
+over the internal network. Port 8080 is for ingress only and answers 403 to
+everyone else.
+
+How an integration finds the hostname, in order of preference:
+
+1. Ask the Supervisor for the installed apps (in Core: the `hassio`
+   component) and take the one whose slug ends in `_piaware` and whose name is
+   `PiAware`. Its `hostname` field is the answer.
+2. Try `local-piaware` and `367a24ff-piaware` and accept the one whose
+   `/health` returns JSON with `contract_version`.
+3. Let the user type the host and port. This also covers a user who published
+   port 8081 and runs the integration elsewhere.
+
+Supervisor discovery is described in section 5.
+
+## 2. General rules
+
+- Only `GET` and `HEAD` are accepted; everything else gives 403.
+- No authentication. Protection comes from the internal network.
+- All responses are `application/json`. The data endpoints send
+  `Cache-Control: no-cache`, `/health` sends `no-store`.
+- The files under `/data/` are replaced atomically, so a response is never a
+  partial document.
+- A file that does not exist yet gives 404. This happens for a few seconds
+  after the app starts, and for `/status.json` until piaware has written it.
+- Poll `/data/aircraft.json` at most once a second (it changes once a second)
+  and `/data/stats.json` at most once a minute.
+- Treat every field that is not marked "always" as optional, and ignore
+  fields you do not know.
+
+## 3. Endpoints
+
+### 3.1 `/health`
+
+Status 200 when the decoder refreshed `aircraft.json` less than 60 seconds
+ago, otherwise 503. The body has the same shape in both cases.
+
+| Field | Type | Present | Meaning |
+|---|---|---|---|
+| `status` | string | always | `ok` or `stale` |
+| `aircraft_json_age` | integer, seconds | always | age of `aircraft.json`; `-1` when the file does not exist |
+| `app_version` | string | always | version of the app, for example `0.5.0` |
+| `contract_version` | integer | always | version of this document |
+
+Fixtures: `health.json`, `health_stale.json`.
+
+### 3.2 `/data/receiver.json`
+
+Written once when the decoder starts.
+
+| Field | Type | Present | Meaning |
+|---|---|---|---|
+| `version` | string | always | version of dump1090-fa, for example `11.1` |
+| `refresh` | integer, milliseconds | always | interval at which `aircraft.json` is written (1000) |
+| `history` | integer | always | number of valid `history_N.json` files (0 to 120) |
+| `lat`, `lon` | number, degrees | optional | receiver position |
+
+`lat` and `lon` are missing when the app has no position, and when the option
+`json_location_accuracy` is 0. With accuracy 1 they are rounded to about one
+kilometre, with 2 they are exact. An integration must work without them.
+
+Fixtures: `receiver.json`, `receiver_no_position.json`.
+
+### 3.3 `/data/aircraft.json`
+
+Written once a second.
+
+| Field | Type | Present | Meaning |
+|---|---|---|---|
+| `now` | number, Unix seconds | always | time the file was written |
+| `messages` | integer | always | Mode S messages processed since the decoder started |
+| `aircraft` | array | always | one object per aircraft seen in the last minutes; may be empty |
+
+Each aircraft object. Always there: `hex`, `messages`, `seen`, `rssi`, the
+arrays `mlat` and `tisb`, and in practice `version` and `sil_type`. Every
+other field appears only while the aircraft transmits it. In the
+fixture nine of the twelve aircraft have eight or nine fields.
+
+| Field | Type and unit | Meaning |
+|---|---|---|
+| `hex` | string, 6 hex digits | ICAO address; starts with `~` for a non-ICAO address |
+| `type` | string | source of the data, such as `adsb_icao`, `tisb_icao` |
+| `flight` | string, 8 characters | call sign, padded with spaces |
+| `alt_baro` | integer, feet, or the string `ground` | barometric altitude |
+| `alt_geom` | integer, feet | geometric altitude (WGS84) |
+| `gs`, `ias`, `tas` | number, knots | ground, indicated and true air speed |
+| `mach` | number | Mach number |
+| `track` | number, degrees | true track over ground |
+| `track_rate` | number, degrees/second | rate of change of the track |
+| `roll` | number, degrees | negative is left |
+| `mag_heading`, `true_heading` | number, degrees | heading |
+| `baro_rate`, `geom_rate` | integer, feet/minute | vertical rate |
+| `squawk` | string, 4 octal digits | Mode A code |
+| `emergency` | string | `none`, or the kind of emergency |
+| `category` | string, `A0` to `D7` | emitter category |
+| `nav_qnh` | number, hPa | altimeter setting |
+| `nav_altitude_mcp`, `nav_altitude_fms` | integer, feet | selected altitude |
+| `nav_heading` | number, degrees | selected heading |
+| `nav_modes` | array of strings | engaged automation modes |
+| `lat`, `lon` | number, degrees | position |
+| `seen_pos` | number, seconds | age of the position, before `now` |
+| `nic`, `rc`, `version`, `nic_baro`, `nac_p`, `nac_v`, `sil`, `sil_type`, `gva`, `sda` | integer (`sil_type`: string; `rc`: metres) | ADS-B integrity and accuracy values |
+| `mlat`, `tisb` | array of strings | names of the fields that came from MLAT or TIS-B; always present, usually empty |
+| `messages` | integer | messages received from this aircraft |
+| `seen` | number, seconds | age of the last message, before `now` |
+| `rssi` | number, dBFS | recent average signal power, always negative |
+
+An aircraft whose position came from multilateration has `lat` and `lon` in
+its `mlat` array. This only happens when the option `mlat_results` is on.
+
+The same format is served as `/data/history_N.json` (N from 0 up to
+`history` minus 1 in `receiver.json`): copies taken every 30 seconds, written
+in a cycle, so sort them by `now`.
+
+Fixtures: `aircraft.json`, `aircraft_empty.json`.
+
+### 3.4 `/data/stats.json`
+
+Written once a minute. Five periods with the same structure: `latest`,
+`last1min`, `last5min`, `last15min` and `total`.
+
+| Field | Type and unit | Present | Meaning |
+|---|---|---|---|
+| `start`, `end` | number, Unix seconds | always | the period |
+| `messages` | integer | always | messages accepted from any source |
+| `messages_by_df` | array of 32 integers | always | messages per downlink format |
+| `local` | object | always | the SDR stick; see below |
+| `remote` | object | always | messages received over the network (external receiver, MLAT results) |
+| `cpr` | object of integers | always | position decoding counters |
+| `cpu` | object, milliseconds | always | `demod`, `reader`, `background` |
+| `tracks` | object of integers | always | `all`, `single_message`, `unreliable` |
+| `altitude_suppressed` | integer | always | discarded altitude reports |
+| `adaptive` | object | optional | only with gain `autogain` and an SDR stick |
+
+`local` always has the counters `samples_processed`, `samples_dropped`,
+`modeac`, `modes`, `bad`, `unknown_icao`, `accepted` (array) and
+`strong_signals`. The fields `signal`, `noise` and `peak_signal` (dBFS) are
+missing in a period without received messages, and `gain_db` (dB) is missing
+without a stick. With `receiver_type: external` the counters in `local` stay
+zero and the messages are counted under `remote`.
+
+Useful for sensors: `last1min.messages` (messages per minute),
+`last1min.local.signal`, `last1min.local.noise`, `last1min.local.peak_signal`,
+`last1min.local.strong_signals`, `last1min.local.samples_dropped` (not zero
+means the CPU is overloaded), `last1min.tracks.all` and `total.messages`.
+
+Fixtures: `stats.json`, `stats_no_receiver.json`.
+
+### 3.5 `/status.json`
+
+Written by piaware every five seconds.
+
+| Field | Type | Present | Meaning |
+|---|---|---|---|
+| `time` | integer, Unix milliseconds | always | time the file was written |
+| `interval` | integer, milliseconds | always | write interval (5000) |
+| `expiry` | integer, Unix milliseconds | always | after this time the content is stale: piaware has stopped |
+| `piaware` | status object | always | piaware itself |
+| `adept` | status object | always | connection to FlightAware |
+| `radio` | status object | always | data from the decoder |
+| `mlat` | status object | always | multilateration |
+| `modes_enabled` | boolean | always | `true` |
+| `uat_enabled` | boolean | always | `false`; the app has no 978 MHz receiver |
+| `piaware_version` | string | always | for example `11.1` |
+| `dump1090_version` | string | optional | for example `dump1090-fa 11.1` |
+| `site_url` | string | optional | the user's statistics page; only when the feeder is claimed |
+| `unclaimed_feeder_id` | string, UUID | optional | only while the feeder is not claimed |
+| `cpu_temp_celcius` | number, °C | optional | temperature of the host CPU; the spelling is piaware's |
+| `cpu_load_percent` | integer, % | optional | load of the host |
+| `system_uptime` | integer, seconds | optional | uptime of the host |
+
+A status object is `{"status": "green" | "amber" | "red", "message": "<text>"}`.
+Use `status` for logic and show `message` as it is; the texts can change with a
+new piaware version.
+
+`unclaimed_feeder_id` is a secret: whoever has it can claim the feeder. An
+integration must not log it, store it in an entity or put it in diagnostics.
+`site_url` contains the FlightAware user name and site number; redact it in
+diagnostics.
+
+Fixtures: `status.json` (claimed, everything green), `status_unclaimed.json`,
+`status_offline.json` (no connection to FlightAware, no data from the decoder).
+
+## 4. Checking compatibility
+
+| Field | Where | Use |
+|---|---|---|
+| `contract_version` | `/health` | raised when a field in this document is removed or changes meaning; adding fields does not raise it |
+| `app_version` | `/health` | for diagnostics and for minimum-version checks |
+| `version` | `/data/receiver.json` | dump1090-fa |
+| `piaware_version`, `dump1090_version` | `/status.json` | piaware and the decoder |
+
+An integration should refuse to set up when `contract_version` is higher than
+the one it knows, and tell the user to update the integration.
+
+## 5. Supervisor discovery
+
+Checked in the Supervisor source (commit `96387b7`, `supervisor/api/discovery.py`
+and `supervisor/apps/validate.py`): an app may send a discovery message for any
+service name, as long as that name is listed under `discovery:` in its
+`config.yaml`. The Supervisor has no fixed list of services. Core then starts a
+config flow with source `hassio` for the integration whose domain equals the
+service name. So discovery with an own service name works without changes to
+the Supervisor.
+
+The app does **not** send discovery yet. Without an integration to receive it
+the message cannot be tested. When the integration exists, the app needs:
+
+- `discovery: [<domain of the integration>]` in `config.yaml`;
+- one request at start-up to `http://supervisor/discovery` with
+  `{"service": "<domain>", "config": {"host": "<hostname>", "port": 8081}}`;
+- an `async_step_hassio` in the config flow of the integration.
+
+This can be added without raising `contract_version`.
+
+## 6. What the app does not offer
+
+- No write access and no commands.
+- No push: the integration polls.
+- No UAT (978 MHz) data.
+- The Beast, SBS and MLAT result ports (30005, 30003, 30105) are raw data
+  streams for other programs, not part of this contract.

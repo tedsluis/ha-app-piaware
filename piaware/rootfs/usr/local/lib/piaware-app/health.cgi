@@ -8,4 +8,6 @@ else
     state="stale"
 fi
 printf 'Status: %s\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n\r\n' "${status}"
-printf '{"status": "%s", "aircraft_json_age": %s}\n' "${state}" "${age}"
+# contract_version follows docs/CONTRACT.md of the repository
+printf '{"status": "%s", "aircraft_json_age": %s, "app_version": "%s", "contract_version": 1}\n' \
+    "${state}" "${age}" "$(cat /etc/piaware-app/version 2>/dev/null || echo unknown)"

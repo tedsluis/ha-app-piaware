@@ -1,0 +1,28 @@
+{
+  "modes_enabled": true,
+  "interval": 5000,
+  "cpu_load_percent": 2,
+  "time": 1798064227413,
+  "system_uptime": 2302260,
+  "expiry": 1798064238413,
+  "piaware": {
+    "status": "green",
+    "message": "PiAware 11.1 is running"
+  },
+  "uat_enabled": false,
+  "cpu_temp_celcius": 40.0,
+  "dump1090_version": "dump1090-fa 11.1",
+  "adept": {
+    "status": "red",
+    "message": "Not connected to FlightAware"
+  },
+  "mlat": {
+    "status": "red",
+    "message": "Multilateration is not enabled"
+  },
+  "piaware_version": "11.1",
+  "radio": {
+    "status": "amber",
+    "message": "Connected to Mode S receiver, but no recent data seen"
+  }
+}

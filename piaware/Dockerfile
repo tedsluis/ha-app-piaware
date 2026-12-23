@@ -134,6 +134,10 @@ RUN \
 # Services, scripts and configuration
 COPY rootfs /
 
+# The app version, reported by /health
+ARG BUILD_VERSION=dev
+RUN echo "${BUILD_VERSION}" > /etc/piaware-app/version
+
 # Unhealthy when the decoder stops refreshing aircraft.json
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=2 \
     CMD ["/usr/local/bin/healthcheck"]
