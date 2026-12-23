@@ -10,7 +10,7 @@ source /usr/local/lib/piaware-app/common.sh
 bashio::log.level "$(option log_level info)"
 
 if [[ "$(option receiver_type rtlsdr)" != "external" ]]; then
-    exec sleep infinity
+    exec s6-setuidgid nobody sleep infinity
 fi
 
 host="$(option external_host)"
@@ -23,7 +23,7 @@ fi
 
 bashio::log.info "Relaying Beast data from ${host}:${port}"
 while true; do
-    if socat -u "TCP:${host}:${port},connect-timeout=10,keepalive" \
+    if s6-setuidgid nobody socat -u "TCP:${host}:${port},connect-timeout=10,keepalive" \
         "TCP:127.0.0.1:${BEAST_INPUT_PORT}" 2>/tmp/beast-relay.err; then
         bashio::log.warning "Connection to ${host}:${port} closed, reconnecting in 30 seconds"
     else

@@ -16,4 +16,4 @@ exec s6-setuidgid piaware /usr/bin/piaware \
     -plainlog \
     -statusfile "${STATUS_DIR}/status.json" \
     -cachedir "${CACHE_DIR}" \
-    > >(exec /usr/local/lib/piaware-app/log-filter) 2>&1
+    > >(exec s6-setuidgid nobody /usr/local/lib/piaware-app/log-filter) 2>&1

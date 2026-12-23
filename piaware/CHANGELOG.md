@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.4.1
+## 0.4.2
 
+- The log filter and the Beast relay no longer run as root.
 - Own AppArmor profile.
 - The decoder runs without capabilities.
 - The log no longer shows the address and key of the MLAT server, and the hint
