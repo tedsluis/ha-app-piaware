@@ -100,8 +100,18 @@ echo "==> aircraft.json is written and the health check passes"
     >/dev/null || fail "aircraft.json is not valid"
 
 echo "==> the decoder runs as an unprivileged user and listens on the Beast port"
-out="$("${ENGINE}" exec "${NAME}" bash -c 'stat -c %U /proc/$(pidof dump1090-fa)')"
-[[ "${out}" == "dump1090" ]] || fail "dump1090-fa runs as ${out}"
+# Read the uid from /proc: under qemu the process name is that of the emulator
+out="$("${ENGINE}" exec "${NAME}" bash -c '
+    want="$(id -u dump1090)"
+    for dir in /proc/[0-9]*; do
+        if tr "\0" " " < "${dir}/cmdline" 2>/dev/null | grep -Eq "^(/usr/bin/qemu[^ ]* )?/usr/bin/dump1090-fa "; then
+            uid="$(awk "/^Uid:/ {print \$2}" "${dir}/status")"
+            [[ "${uid}" == "${want}" ]] && echo ok || echo "uid ${uid}"
+            exit 0
+        fi
+    done
+    echo "not found"')"
+[[ "${out}" == "ok" ]] || fail "dump1090-fa does not run as user dump1090: ${out}"
 "${ENGINE}" exec "${NAME}" bash -c 'exec 3<>/dev/tcp/127.0.0.1/30005' \
     || fail "nothing listens on port 30005"
 

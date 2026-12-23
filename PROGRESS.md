@@ -9,8 +9,8 @@ Stop at the end of every phase and wait for the owner's approval.
 | Phase | Status |
 |---|---|
 | 0 Exploration | done and approved 2026-12-23 |
-| 1 Skeleton | done 2026-12-23 for amd64, approved; arm64 smoke test still blocked (no qemu) |
-| 2 Image with the software | done 2026-12-23 for amd64; arm64 not built (no qemu), waiting for approval |
+| 1 Skeleton | done and approved 2026-12-23 |
+| 2 Image with the software | done 2026-12-23 for both architectures, waiting for approval |
 | 3 Configuration and services | not started |
 | 4 Install on Home Assistant, test with the stick | not started (needs explicit approval) |
 | 5 Hardening | not started |
@@ -70,12 +70,22 @@ Evidence, amd64:
   `receiver_type` stops the container with a clear error.
 - `tests/lint.sh`: all four linters ok.
 
-Not done: **arm64**. `qemu-user-static` is still not installed on the workstation
-(`rpm -qa 'qemu-user*'` is empty, no qemu entry in binfmt_misc), so the arm64 route (apt
-repository) is written but has never been built or run. Open risks on that route: the
-FlightAware packages are built for Raspberry Pi OS, not plain Debian; `piaware` needs
-`tcl-tls (>= 1.7.22-2+fa1)`; `dump1090-fa` pulls in the bladeRF, HackRF, LimeSDR and
-SoapySDR libraries, so the arm64 image will be larger.
+Evidence, arm64 (under `qemu-user-static-aarch64` 11.1.3, installed by the owner):
+
+- `tests/build.sh arm64`: builds in under 2 minutes, image 212 MB.
+- Installed from the FlightAware apt repository on the plain Debian base image without
+  problems: piaware 11.1, dump1090-fa 11.1 (RTL-SDR, bladeRF, HackRF, LimeSDR), with Debian's
+  librtlsdr0 2.0.2-2+b1 and tcl-tls 1.8.0-2 (satisfies the `>= 1.7.22-2+fa1` dependency).
+- `tests/smoke.sh`: the same checks as amd64, all passed.
+
+Changes made while getting arm64 to work:
+
+- One `packages` stage with a condition on `TARGETARCH` instead of a stage per architecture:
+  buildah built the amd64 source stage for arm64 as well.
+- The user bundle moved to `/etc/s6-overlay/user-bundles.d/user/contents.d`; the old place
+  under `s6-rc.d/user` gives a deprecation warning in s6-overlay 3.2.3.2.
+- The smoke test reads the decoder's uid from `/proc`, because under qemu the process name
+  is that of the emulator.
 
 Notes:
 
@@ -85,17 +95,10 @@ Notes:
   of the official package.
 - In rtlsdr mode the decoder runs as root for now; least privilege is phase 3/5.
 
-### Open
-
-1. Owner installs qemu: `sudo dnf install qemu-user-static-aarch64`. Then
-   `tests/build.sh arm64` must end with `smoke test passed (arm64)`. Until then phases 1
-   and 2 are only proven for amd64.
-
 ### Next step
 
-After qemu: build and smoke-test arm64, fix what the apt route needs. After approval:
-phase 3 (all options from 5.4, `init-config`, piaware with the log filter of D9, lighttpd
-on 8080 and 8081, `/health`, tests with a mock Supervisor and a mock `/data`).
+After approval: phase 3 (all options from 5.4, `init-config`, piaware with the log filter of
+D9, lighttpd on 8080 and 8081, `/health`, tests with a mock Supervisor and a mock `/data`).
 
 ## Notes for the next session
 
