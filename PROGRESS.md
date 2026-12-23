@@ -179,7 +179,7 @@ Evidence (step 5 and later):
 Update to 0.3.1 on the Yellow (17:47): OpenStreetMap served "403 Access
 blocked" tiles in the panel because Home Assistant sends
 `Referrer-Policy: no-referrer` (D22). Fixed with a meta element; update took
-66 s, feeder ID unchanged. Not yet confirmed in the browser by the user.
+66 s, feeder ID unchanged. The user confirmed at 19:01 that the map loads.
 
 Still open: the user claims the feeder and sets the position on
 FlightAware, then check MLAT sync; the user unplugs and replugs the stick;
