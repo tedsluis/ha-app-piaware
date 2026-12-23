@@ -71,9 +71,14 @@ listeners:
 - port 8081 (internal only, never published): `/data/*.json`, `/status.json`, `/health`,
   read-only, for the integration and the watchdog.
 
-Approved by the owner on 2026-12-23. The watchdog URL becomes
-`http://[HOST]:[PORT:8081]/health`. How the optional host port for SkyAware is served (its
-own unrestricted listener, or dropped) is settled in phase 3.
+Approved by the owner on 2026-12-23.
+
+Worked out in phase 3: port 8081 serves the same read-only content as 8080 (SkyAware, JSON,
+status, health). It is the port the integration uses, and the port a user can publish on
+the host for SkyAware without a Home Assistant login. The assignment lists `8080/tcp` in
+`ports`; that became `8081/tcp`, because a published 8080 would refuse every client. Other
+apps on the internal network can reach 8081; it only serves data that is not secret within
+the installation. Only GET and HEAD are accepted.
 
 ## D9. Feeder ID — decided
 
@@ -98,10 +103,15 @@ feed during a backup.
 
 ## D12. Health — decided
 
-`/health` returns 200 when `aircraft.json` is younger than 60 seconds, otherwise 503.
-Both mechanisms are used: the `watchdog` URL in `config.yaml` and a Docker `HEALTHCHECK`.
-The Supervisor restarts an app whose container turns `unhealthy`, so the `HEALTHCHECK` is
-not just cosmetic. Both only act when the user has switched on Watchdog for the app.
+`/health` returns 200 when `aircraft.json` is younger than 60 seconds, otherwise 503, with a
+small JSON body (`status`, `aircraft_json_age`).
+
+Restarting a hanging app is left to the Docker `HEALTHCHECK` (same test, on the file). The
+Supervisor restarts an app whose container turns `unhealthy`, when the user has switched on
+Watchdog. The `watchdog` key from the assignment is **not** used: the app linter
+(`frenck/action-addon-linter` 2.21.3) rejects it as obsolete in favour of `HEALTHCHECK`, and
+two mechanisms for the same restart add nothing. The Supervisor itself still supports the
+key. Deviation from 5.2; to be shown working in phase 5.
 
 ## D13. Language — decided
 
@@ -129,4 +139,24 @@ An untested profile in the first install on real hardware would mix two sources 
 MIT for the files in this repository. The image bundles software under other licences
 (dump1090-fa: GPL-2.0-or-later, piaware: BSD); these are listed in phase 8.
 
-## D18. Versioning — to be written in phase 7
+## D18. Decoder user — decided for now
+
+With `receiver_type: external` the decoder runs as user `dump1090`. With the stick it runs
+as root: the USB device nodes belong to root, and changing their owner from inside the
+container would change them on the host. Revisit in phase 5 with the real hardware.
+
+## D19. Position fallback — decided
+
+Order: the options, Home Assistant, the location FlightAware sent earlier
+(`/data/piaware/location.env`, written by piaware after the feeder is claimed). The third is
+an addition to the assignment. The file is parsed, not sourced, because it is not written by
+root. piaware cannot restart the decoder, so a changed FlightAware location is picked up at
+the next start of the app.
+
+## D20. Tests never reach FlightAware — decided
+
+The tests run on a container network without internet, with the Supervisor's subnet and a
+stand-in for the Supervisor. piaware cannot log in there, so no test creates a feeder at
+FlightAware. Consequence: receiving a *new* feeder ID is first exercised in phase 4.
+
+## D21. Versioning — to be written in phase 7

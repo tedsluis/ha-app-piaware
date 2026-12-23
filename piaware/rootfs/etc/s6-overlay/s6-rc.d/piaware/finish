@@ -1,0 +1,10 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# piaware is restarted when it exits; wait a little so a failing start does not
+# flood the log or FlightAware.
+# ==============================================================================
+if [[ "${1}" -ne 0 && "${1}" -ne 256 ]]; then
+    bashio::log.warning "piaware exited with code ${1}, restarting in 10 seconds"
+    sleep 10
+fi

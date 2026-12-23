@@ -11,7 +11,8 @@ serves the SkyAware map and the local JSON.
 - `tests/lint.sh` runs hadolint, shellcheck, yamllint and the Home Assistant
   app linter in containers (`podman` by default, set `CONTAINER_ENGINE` to
   use another engine).
-- `tests/build.sh [amd64|arm64]` builds the image and runs the smoke test.
+- `tests/build.sh [amd64|arm64]` builds the image and runs all tests (options,
+  smoke test, feeder ID persistence). No hardware and no internet is used.
   Building `arm64` on an x86 machine needs `qemu-user-static`.
 
 Design decisions are in [docs/decisions.md](docs/decisions.md).

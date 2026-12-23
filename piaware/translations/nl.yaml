@@ -1,5 +1,17 @@
 ---
 configuration:
+  feeder_id:
+    name: Feeder-ID
+    description: >-
+      Een bestaande feeder-ID van FlightAware. Leeg: de ID die deze app heeft bewaard, of een nieuwe.
+  latitude:
+    name: Breedtegraad
+    description: >-
+      Breedtegraad van de ontvanger in decimale graden. Leeg: de locatie van Home Assistant.
+  longitude:
+    name: Lengtegraad
+    description: >-
+      Lengtegraad van de ontvanger in decimale graden. Leeg: de locatie van Home Assistant.
   receiver_type:
     name: Type ontvanger
     description: >-
@@ -24,7 +36,24 @@ configuration:
     name: Frequentiecorrectie
     description: >-
       Correctie van de stick in ppm.
+  allow_mlat:
+    name: MLAT
+    description: >-
+      Meedoen aan multilateratie. Vereist de positie die op de FlightAware-site is ingesteld.
+  mlat_results:
+    name: MLAT-resultaten
+    description: >-
+      De MLAT-resultaten op de kaart tonen.
+  json_location_accuracy:
+    name: Nauwkeurigheid positie in JSON
+    description: >-
+      Hoe precies de positie van de ontvanger in de JSON staat: 0 geen, 1 bij benadering, 2 exact.
   log_level:
     name: Logniveau
     description: >-
       Hoeveel de app naar het log schrijft.
+network:
+  8081/tcp: SkyAware-kaart en JSON zonder inloggen bij Home Assistant
+  30005/tcp: Beast-uitvoer van de decoder
+  30105/tcp: Beast-uitvoer van de MLAT-resultaten
+  30003/tcp: BaseStation-uitvoer (SBS) van de decoder

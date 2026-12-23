@@ -1,0 +1,19 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# piaware: sends the decoded data to FlightAware and runs the MLAT client.
+# Its log passes a filter that hides the feeder ID and the receiver position.
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+
+bashio::log.level "$(option log_level info)"
+bashio::log.info "Starting piaware"
+
+cd /
+exec s6-setuidgid piaware /usr/bin/piaware \
+    -p "${STATUS_DIR}/piaware.pid" \
+    -plainlog \
+    -statusfile "${STATUS_DIR}/status.json" \
+    -cachedir "${CACHE_DIR}" \
+    > >(exec /usr/local/lib/piaware-app/log-filter) 2>&1

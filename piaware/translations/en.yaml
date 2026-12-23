@@ -1,5 +1,17 @@
 ---
 configuration:
+  feeder_id:
+    name: Feeder ID
+    description: >-
+      An existing FlightAware feeder ID. Leave empty to use the ID stored by this app, or to get a new one.
+  latitude:
+    name: Latitude
+    description: >-
+      Latitude of the receiver in decimal degrees. Leave empty to use the location of Home Assistant.
+  longitude:
+    name: Longitude
+    description: >-
+      Longitude of the receiver in decimal degrees. Leave empty to use the location of Home Assistant.
   receiver_type:
     name: Receiver type
     description: >-
@@ -24,7 +36,24 @@ configuration:
     name: Frequency correction
     description: >-
       Correction of the stick in ppm.
+  allow_mlat:
+    name: MLAT
+    description: >-
+      Take part in multilateration. Needs the position set on the FlightAware website.
+  mlat_results:
+    name: MLAT results
+    description: >-
+      Show the MLAT results on the map.
+  json_location_accuracy:
+    name: Position accuracy in JSON
+    description: >-
+      How precise the receiver position is in the JSON: 0 none, 1 approximate, 2 exact.
   log_level:
     name: Log level
     description: >-
       How much the app writes to its log.
+network:
+  8081/tcp: SkyAware map and JSON without Home Assistant login
+  30005/tcp: Beast output of the decoder
+  30105/tcp: Beast output of the MLAT results
+  30003/tcp: BaseStation (SBS) output of the decoder

@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Healthy when dump1090-fa has written aircraft.json in the last 60 seconds.
-set -euo pipefail
+# Prints the age in seconds, or -1 when the file does not exist.
+set -uo pipefail
 
 file=/tmp/dump1090-fa/aircraft.json
 max_age=60
 
-[[ -f "${file}" ]] || exit 1
+if [[ ! -f "${file}" ]]; then
+    echo -1
+    exit 1
+fi
 age=$(($(date +%s) - $(stat -c %Y "${file}")))
+echo "${age}"
 [[ "${age}" -lt "${max_age}" ]]

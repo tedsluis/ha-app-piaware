@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- All options, with a check at start-up.
+- piaware feeds FlightAware; the feeder ID is kept in the app data.
+- SkyAware in the sidebar, JSON and `/health` on the internal port 8081.
+
 ## 0.2.0
 
 - Image with dump1090-fa 11.1 and piaware 11.1.

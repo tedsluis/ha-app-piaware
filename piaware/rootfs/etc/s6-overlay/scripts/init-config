@@ -1,0 +1,115 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# init-config: checks the options, determines the receiver position and writes
+# the piaware configuration. Runs once, before the services start.
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+
+# --- options ------------------------------------------------------------------
+if ! problems="$(/usr/local/lib/piaware-app/validate-options)"; then
+    while IFS= read -r line; do
+        bashio::log.fatal "${line}"
+    done <<<"${problems}"
+    bashio::log.fatal "The configuration is not valid. Correct it on the Configuration tab and start the app again."
+    exit 1
+fi
+bashio::log.level "$(option log_level info)"
+
+# --- directories --------------------------------------------------------------
+# State that must survive updates and rebuilds lives in /data
+mkdir -p "${CACHE_DIR}" "${STATUS_DIR}" "${JSON_DIR}" "$(dirname "${POSITION_FILE}")"
+chown piaware:piaware "${CACHE_DIR}" "${STATUS_DIR}"
+if [[ -f "${CACHE_DIR}/feeder_id" ]]; then
+    chown piaware:piaware "${CACHE_DIR}/feeder_id"
+fi
+chmod 700 "${CACHE_DIR}"
+chmod 755 "${STATUS_DIR}" "${JSON_DIR}"
+
+# --- receiver position --------------------------------------------------------
+# Order: the options, Home Assistant, the location FlightAware sent earlier.
+# The position itself is never logged.
+valid_position() {
+    [[ "$1" =~ ^-?[0-9]+(\.[0-9]+)?$ && "$2" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || return 1
+    awk -v lat="$1" -v lon="$2" \
+        'BEGIN { exit !(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 && !(lat == 0 && lon == 0)) }'
+}
+
+latitude="$(option latitude)"
+longitude="$(option longitude)"
+source_name=""
+if [[ -n "${latitude}" && -n "${longitude}" ]]; then
+    source_name="the options"
+fi
+
+if [[ -z "${source_name}" && -n "${SUPERVISOR_TOKEN:-}" ]]; then
+    if response="$(curl -sS --fail --max-time 10 \
+        -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
+        http://supervisor/core/api/config 2>&1)"; then
+        ha_lat="$(jq -r '.latitude // ""' <<<"${response}" 2>/dev/null || true)"
+        ha_lon="$(jq -r '.longitude // ""' <<<"${response}" 2>/dev/null || true)"
+        if valid_position "${ha_lat}" "${ha_lon}"; then
+            latitude="${ha_lat}"
+            longitude="${ha_lon}"
+            source_name="Home Assistant"
+        else
+            bashio::log.warning "Home Assistant has no usable location"
+        fi
+    else
+        bashio::log.warning "Could not read the location from Home Assistant: ${response}"
+    fi
+fi
+
+if [[ -z "${source_name}" && -f "${CACHE_DIR}/location.env" ]]; then
+    # Written by piaware; parsed, never sourced, because it is not written by root
+    fa_lat="$(sed -n 's/^PIAWARE_LAT="\{0,1\}\(-\{0,1\}[0-9.]*\)"\{0,1\}$/\1/p' "${CACHE_DIR}/location.env" | head -n 1)"
+    fa_lon="$(sed -n 's/^PIAWARE_LON="\{0,1\}\(-\{0,1\}[0-9.]*\)"\{0,1\}$/\1/p' "${CACHE_DIR}/location.env" | head -n 1)"
+    if valid_position "${fa_lat}" "${fa_lon}"; then
+        latitude="${fa_lat}"
+        longitude="${fa_lon}"
+        source_name="the location set on FlightAware"
+    fi
+fi
+
+rm -f "${POSITION_FILE}"
+if [[ -n "${source_name}" ]]; then
+    (umask 077 && printf '%s %s\n' "${latitude}" "${longitude}" > "${POSITION_FILE}")
+    bashio::log.info "Receiver position taken from ${source_name}"
+else
+    bashio::log.warning "No receiver position known: the map has no range rings and no distances. Fill in latitude and longitude in the options."
+fi
+
+# --- piaware configuration ----------------------------------------------------
+# Start from an empty file, so that a removed option does not linger
+: > /etc/piaware.conf
+set_config() {
+    piaware-config "$1" "$2" >/dev/null
+}
+set_config receiver-type other
+set_config receiver-host localhost
+set_config receiver-port 30005
+set_config allow-auto-updates no
+set_config allow-manual-updates no
+set_config allow-mlat "$([[ "$(option allow_mlat true)" == "true" ]] && echo yes || echo no)"
+set_config mlat-results "$([[ "$(option mlat_results true)" == "true" ]] && echo yes || echo no)"
+
+# --- feeder ID ----------------------------------------------------------------
+# Order: the option, the ID stored in /data, a new one from FlightAware.
+feeder_id="$(option feeder_id)"
+if [[ -n "${feeder_id}" ]]; then
+    set_config feeder-id "${feeder_id}"
+    bashio::log.info "Using feeder ID $(short_id "${feeder_id}")-... from the options"
+elif [[ -s "${CACHE_DIR}/feeder_id" ]]; then
+    stored="$(head -n 1 "${CACHE_DIR}/feeder_id")"
+    if [[ "${stored}" =~ ${UUID_REGEX} ]]; then
+        bashio::log.info "Using feeder ID $(short_id "${stored}")-... stored in /data"
+    else
+        bashio::log.warning "The feeder ID stored in /data is not valid; piaware will request a new one"
+    fi
+else
+    bashio::log.info "No feeder ID yet: piaware will request a new one from FlightAware"
+fi
+
+chown root:piaware /etc/piaware.conf
+chmod 640 /etc/piaware.conf

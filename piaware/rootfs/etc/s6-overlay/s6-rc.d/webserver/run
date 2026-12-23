@@ -1,0 +1,12 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# webserver: SkyAware, the JSON of the decoder, the piaware status and /health.
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+
+bashio::log.level "$(option log_level info)"
+bashio::log.info "Starting the web server on port 8080 (ingress) and 8081"
+
+exec s6-setuidgid www-data /usr/sbin/lighttpd -D -f /etc/piaware-app/lighttpd.conf 2>&1

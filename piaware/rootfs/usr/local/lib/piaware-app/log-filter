@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Filter for the log of piaware and its helpers: never print a full feeder ID
+# or the receiver position. Reads stdin, writes stdout.
+exec sed -u -E \
+    -e '/my feeder ID is /a\The full feeder ID is in /data/piaware/feeder_id of this app. While the feeder is unclaimed, the SkyAware page shows a button to claim it on FlightAware.' \
+    -e 's/([0-9a-fA-F]{8})-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/\1-... (hidden)/g' \
+    -e 's/(--lat|--lon)[ =]+-?[0-9]+(\.[0-9]+)?/\1 (hidden)/g' \
+    -e 's/(reported location: ).*/\1(hidden)/' \
+    -e 's/((latitude|longitude|lat|lon)[ =:]+)-?[0-9]+\.[0-9]+/\1(hidden)/g'

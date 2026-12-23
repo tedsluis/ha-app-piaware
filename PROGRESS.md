@@ -10,8 +10,8 @@ Stop at the end of every phase and wait for the owner's approval.
 |---|---|
 | 0 Exploration | done and approved 2026-12-23 |
 | 1 Skeleton | done and approved 2026-12-23 |
-| 2 Image with the software | done 2026-12-23 for both architectures, waiting for approval |
-| 3 Configuration and services | not started |
+| 2 Image with the software | done and approved 2026-12-23 |
+| 3 Configuration and services | done 2026-12-23, waiting for approval |
 | 4 Install on Home Assistant, test with the stick | not started (needs explicit approval) |
 | 5 Hardening | not started |
 | 6 Contract and fixtures | not started |
@@ -95,10 +95,58 @@ Notes:
   of the official package.
 - In rtlsdr mode the decoder runs as root for now; least privilege is phase 3/5.
 
+## Phase 3
+
+Done (version 0.3.0):
+
+- All options from 5.4, checked at start-up by `validate-options`; a wrong option is named
+  in the log and the app stops before any service starts.
+- `init-config` (oneshot): position (options, Home Assistant, FlightAware cache; D10, D19),
+  `/etc/piaware.conf` through `piaware-config`, feeder ID order (D9), `/data/piaware`.
+- Services `dump1090-fa`, `beast-relay`, `piaware` (user `piaware`, log through
+  `log-filter`), `webserver` (lighttpd, user `www-data`, ports 8080 and 8081; D8).
+- `/health` as a CGI script, and the `HEALTHCHECK` (D12).
+- `config.yaml`: `usb`, `udev`, `tmpfs`, `homeassistant_api`, ingress on 8080 with panel,
+  ports 8081, 30005, 30105, 30003 (all off by default).
+- SkyAware: the two absolute `/status.json` requests are made relative at build time.
+
+Evidence, identical for amd64 and arm64 (`tests/build.sh`):
+
+- `tests/options.sh`: 27 option files (9 valid, 18 invalid, each invalid one must name the
+  option); a container with invalid options logs every problem and stops.
+- `tests/smoke.sh`: the phase 2 checks; log filter; position from the stand-in for Home
+  Assistant with exactly one request and the token; piaware configuration; users of the
+  three services; all endpoints on 8081; 8080 only for 172.30.32.2 (403 for others); POST
+  and directory listing refused; no absolute paths left in SkyAware; no feeder ID or
+  position in the log; `/health` 503 after the decoder is stopped for 66 seconds and 200
+  again after it continues; clean stop.
+- `tests/persistence.sh`: the ID in `/data` survives a restart and a new container; the
+  option wins and does not overwrite the stored ID; a removed option does not linger; with
+  an empty `/data` piaware can write a new ID.
+- `tests/lint.sh`: all four linters ok.
+- Image size: amd64 185 MB, arm64 212 MB.
+
+Deviations from the assignment (all in `docs/decisions.md`):
+
+- No `watchdog` key; the `HEALTHCHECK` does that job (D12). The app linter rejects the key.
+- `ports` has `8081/tcp` instead of `8080/tcp` (D8).
+- `backup: hot` is not written out: it is the default and the linter rejects defaults.
+- The decoder runs as root with the stick (D18).
+- Third position source: the location from FlightAware (D19).
+
+Not tested, because it needs FlightAware or hardware (D20): logging in, receiving a new
+feeder ID, MLAT, the stick, ingress through the real Supervisor, the `homeassistant_api`
+permission. These belong to phase 4.
+
+Known cosmetic point: piaware logs "ADS-B data program 'unknown process' is listening",
+because as a non-root user it cannot see which process owns the port.
+
 ### Next step
 
-After approval: phase 3 (all options from 5.4, `init-config`, piaware with the log filter of
-D9, lighttpd on 8080 and 8081, `/health`, tests with a mock Supervisor and a mock `/data`).
+Phase 4 needs explicit approval. First step there: full backup
+`pre-piaware-installatie`, then copy `piaware/` to `/addons/piaware` on the Yellow, reload
+the store, install (the Supervisor builds the arm64 image on the Yellow). Before that,
+decide whether `device_serial` is set to the serial of the stick (the assignment says yes).
 
 ## Notes for the next session
 

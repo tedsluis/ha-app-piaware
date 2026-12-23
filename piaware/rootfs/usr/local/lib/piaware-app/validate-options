@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Check the options. Prints one line per problem and exits 1 if there is any.
+# Usage: validate-options [options.json]
+set -uo pipefail
+
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+OPTIONS_FILE="${1:-${OPTIONS_FILE}}"
+
+errors=0
+problem() {
+    echo "Option $1"
+    errors=$((errors + 1))
+}
+
+is_number() { [[ "$1" =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; }
+is_integer() { [[ "$1" =~ ^-?[0-9]+$ ]]; }
+in_range() { awk -v v="$1" -v lo="$2" -v hi="$3" 'BEGIN { exit !(v >= lo && v <= hi) }'; }
+
+if ! jq -e 'type == "object"' "${OPTIONS_FILE}" >/dev/null 2>&1; then
+    echo "The options file ${OPTIONS_FILE} is missing or is not valid JSON"
+    exit 1
+fi
+
+receiver_type="$(option receiver_type rtlsdr)"
+case "${receiver_type}" in
+    rtlsdr) ;;
+    external)
+        host="$(option external_host)"
+        port="$(option external_port 30005)"
+        if [[ -z "${host}" ]]; then
+            problem "'external_host' is empty, but 'receiver_type' is 'external'"
+        elif [[ ! "${host}" =~ ^[A-Za-z0-9._:-]+$ ]]; then
+            problem "'external_host' is not a host name or address"
+        fi
+        if ! is_integer "${port}" || ! in_range "${port}" 1 65535; then
+            problem "'external_port' must be a number from 1 to 65535"
+        fi
+        ;;
+    *) problem "'receiver_type' must be 'rtlsdr' or 'external'" ;;
+esac
+
+feeder_id="$(option feeder_id)"
+if [[ -n "${feeder_id}" && ! "${feeder_id}" =~ ${UUID_REGEX} ]]; then
+    problem "'feeder_id' is not a feeder ID (expected the form xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)"
+fi
+
+latitude="$(option latitude)"
+longitude="$(option longitude)"
+if [[ -n "${latitude}" && -z "${longitude}" ]] || [[ -z "${latitude}" && -n "${longitude}" ]]; then
+    problem "'latitude' and 'longitude' must both be filled in, or both be empty"
+fi
+if [[ -n "${latitude}" ]] && { ! is_number "${latitude}" || ! in_range "${latitude}" -90 90; }; then
+    problem "'latitude' must be a number from -90 to 90"
+fi
+if [[ -n "${longitude}" ]] && { ! is_number "${longitude}" || ! in_range "${longitude}" -180 180; }; then
+    problem "'longitude' must be a number from -180 to 180"
+fi
+
+gain="$(option gain autogain)"
+if [[ ! "${gain}" =~ ^(autogain|max|[0-9]{1,2}(\.[0-9])?)$ ]]; then
+    problem "'gain' must be 'autogain', 'max' or a number in dB such as 40.2"
+fi
+
+ppm="$(option ppm 0)"
+if ! is_integer "${ppm}" || ! in_range "${ppm}" -200 200; then
+    problem "'ppm' must be a whole number from -200 to 200"
+fi
+
+for name in allow_mlat mlat_results; do
+    value="$(option "${name}" true)"
+    if [[ "${value}" != "true" && "${value}" != "false" ]]; then
+        problem "'${name}' must be true or false"
+    fi
+done
+
+accuracy="$(option json_location_accuracy 1)"
+if [[ ! "${accuracy}" =~ ^[012]$ ]]; then
+    problem "'json_location_accuracy' must be 0, 1 or 2"
+fi
+
+log_level="$(option log_level info)"
+if [[ ! "${log_level}" =~ ^(trace|debug|info|notice|warning|error|fatal)$ ]]; then
+    problem "'log_level' must be one of trace, debug, info, notice, warning, error, fatal"
+fi
+
+[[ "${errors}" -eq 0 ]]

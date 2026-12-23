@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Tests for the option validation, without hardware.
+# Usage: tests/options.sh <image> <amd64|arm64>
+set -euo pipefail
+
+IMAGE="$1"
+ARCH="$2"
+# shellcheck source=tests/lib.sh
+source "$(dirname "$0")/lib.sh"
+
+CASES="${WORK}/cases"
+mkdir -p "${CASES}"
+
+# case <ok|bad> <name> <json> [text expected in the error]
+count=0
+case_file() {
+    count=$((count + 1))
+    local file
+    file="$(printf '%s/%02d-%s-%s' "${CASES}" "${count}" "$1" "$2")"
+    printf '%s\n' "$3" > "${file}.json"
+    printf '%s\n' "${4:-}" > "${file}.expect"
+}
+
+case_file ok defaults '{"receiver_type":"rtlsdr","gain":"autogain","ppm":0,"allow_mlat":true,"mlat_results":true,"json_location_accuracy":1,"log_level":"info"}'
+case_file ok empty-object '{}'
+case_file ok optional-null '{"feeder_id":null,"latitude":null,"longitude":null,"device_serial":null}'
+case_file ok optional-empty '{"feeder_id":"","device_serial":"","external_host":""}'
+case_file ok everything "{\"feeder_id\":\"${TEST_FEEDER_ID}\",\"latitude\":52.1,\"longitude\":4.3,\"receiver_type\":\"rtlsdr\",\"device_serial\":\"00000001\",\"gain\":\"40.2\",\"ppm\":-3,\"allow_mlat\":false,\"mlat_results\":false,\"json_location_accuracy\":2,\"log_level\":\"debug\"}"
+case_file ok external '{"receiver_type":"external","external_host":"radio.example.org","external_port":30005}'
+case_file ok external-default-port '{"receiver_type":"external","external_host":"192.0.2.1"}'
+case_file ok gain-max '{"gain":"max"}'
+case_file ok extreme-position '{"latitude":-90,"longitude":180}'
+case_file bad not-json 'this is not json' "not valid JSON"
+case_file bad receiver-type '{"receiver_type":"nonsense"}' "'receiver_type'"
+case_file bad external-no-host '{"receiver_type":"external"}' "'external_host' is empty"
+case_file bad external-bad-host '{"receiver_type":"external","external_host":"bad host;rm"}' "'external_host'"
+case_file bad external-bad-port '{"receiver_type":"external","external_host":"h","external_port":70000}' "'external_port'"
+case_file bad feeder-id '{"feeder_id":"1234"}' "'feeder_id'"
+case_file bad latitude-only '{"latitude":52.1}' "must both be filled in"
+case_file bad longitude-only '{"longitude":4.3}' "must both be filled in"
+case_file bad latitude-range '{"latitude":91,"longitude":4}' "'latitude'"
+case_file bad longitude-range '{"latitude":52,"longitude":181}' "'longitude'"
+case_file bad latitude-text '{"latitude":"north","longitude":4}' "'latitude'"
+case_file bad gain '{"gain":"loud"}' "'gain'"
+case_file bad ppm-range '{"ppm":500}' "'ppm'"
+case_file bad ppm-fraction '{"ppm":1.5}' "'ppm'"
+case_file bad mlat '{"allow_mlat":"maybe"}' "'allow_mlat'"
+case_file bad accuracy '{"json_location_accuracy":3}' "'json_location_accuracy'"
+case_file bad log-level '{"log_level":"loud"}' "'log_level'"
+case_file bad two-problems '{"gain":"loud","ppm":500}' "'ppm'"
+
+step "validate ${count} option files"
+# shellcheck disable=SC2016  # the script below must expand inside the container
+result="$("${ENGINE}" run --rm --platform "linux/${ARCH}" -v "${CASES}:/cases:ro,z" \
+    --entrypoint /bin/bash "${IMAGE}" -c '
+    failed=0
+    for file in /cases/*.json; do
+        name="$(basename "${file}" .json)"
+        expect="$(cat "/cases/${name}.expect")"
+        output="$(/usr/local/lib/piaware-app/validate-options "${file}" 2>&1)"
+        code=$?
+        case "${name}" in
+            *-ok-*)
+                if [[ "${code}" -ne 0 || -n "${output}" ]]; then
+                    echo "WRONG ${name}: expected valid, got: ${output}"; failed=1
+                fi ;;
+            *-bad-*)
+                if [[ "${code}" -eq 0 ]]; then
+                    echo "WRONG ${name}: expected an error, but it was accepted"; failed=1
+                elif [[ "${output}" != *"${expect}"* ]]; then
+                    echo "WRONG ${name}: error does not mention ${expect}: ${output}"; failed=1
+                fi ;;
+        esac
+    done
+    exit "${failed}"' 2>&1)" || { echo "${result}"; fail "option validation"; }
+
+step "an invalid option stops the app with a clear message"
+start_network
+echo '{"gain":"loud","ppm":500}' > "${DATA}/options.json"
+start_app
+wait_for_log "Option 'gain' must be 'autogain', 'max' or a number in dB" 60
+wait_for_log "Option 'ppm' must be a whole number from -200 to 200" 5
+wait_for_log "The configuration is not valid" 5
+for _ in $(seq 1 30); do
+    app_running || break
+    sleep 1
+done
+app_running && fail "the app keeps running with invalid options"
+logged "Starting dump1090-fa" && fail "the decoder was started with invalid options"
+
+echo "option tests passed (${ARCH}, ${count} cases)"

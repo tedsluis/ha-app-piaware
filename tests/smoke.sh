@@ -2,46 +2,12 @@
 # Smoke test without hardware. Usage: tests/smoke.sh <image> <amd64|arm64>
 set -euo pipefail
 
-ENGINE="${CONTAINER_ENGINE:-podman}"
 IMAGE="$1"
 ARCH="$2"
-NAME="piaware-smoke-$$"
-DATA="$(mktemp -d)"
+# shellcheck source=tests/lib.sh
+source "$(dirname "$0")/lib.sh"
 
-cleanup() {
-    "${ENGINE}" rm -f "${NAME}" >/dev/null 2>&1 || true
-    rm -rf "${DATA}"
-}
-trap cleanup EXIT
-
-fail() {
-    echo "FAILED: $*" >&2
-    "${ENGINE}" logs "${NAME}" 2>&1 | tail -n 40 >&2 || true
-    exit 1
-}
-
-# in_image <command>: run a shell command in a throw-away container
-in_image() {
-    "${ENGINE}" run --rm --platform "linux/${ARCH}" --entrypoint /bin/bash "${IMAGE}" -c "$1" 2>&1
-}
-
-logged() {
-    local log
-    log="$("${ENGINE}" logs "${NAME}" 2>&1)"
-    [[ "${log}" == *"$1"* ]]
-}
-
-wait_for_log() {
-    for _ in $(seq 1 "$2"); do
-        if logged "$1"; then
-            return 0
-        fi
-        sleep 1
-    done
-    fail "no log line containing '$1' within $2 seconds"
-}
-
-echo "==> architecture"
+step "architecture"
 case "${ARCH}" in
     amd64) want=x86_64 ;;
     arm64) want=aarch64 ;;
@@ -50,87 +16,128 @@ esac
 got="$(in_image 'uname -m')"
 [[ "${got}" == "${want}" ]] || fail "uname -m is ${got}, expected ${want}"
 
-echo "==> dump1090-fa --version"
+step "dump1090-fa --version"
 out="$(in_image 'dump1090-fa --version')"
 [[ "${out}" == *"dump1090-fa "* && "${out}" == *"ENABLE_RTLSDR"* ]] \
     || fail "unexpected output: ${out}"
 grep -o 'dump1090-fa [0-9.]*' <<<"${out}" | head -n 1
 
-echo "==> piaware -v"
+step "piaware -v"
 out="$(in_image 'piaware -v')"
 [[ "${out}" =~ ^[0-9]+\.[0-9]+ ]] || fail "unexpected output: ${out}"
 echo "piaware ${out}"
 
-echo "==> fa-mlat-client and faup1090 start"
+step "fa-mlat-client and faup1090 start"
 in_image '/usr/lib/piaware/helpers/fa-mlat-client --help >/dev/null && /usr/lib/piaware/helpers/faup1090 --help >/dev/null' \
     || fail "a piaware helper does not start"
 
-echo "==> rtl_test (no stick expected)"
+step "rtl_test (no stick expected)"
 out="$(in_image 'timeout 10 rtl_test -t || true')"
 [[ "${out}" == *"No supported devices found"* ]] || fail "unexpected output: ${out}"
 
-echo "==> librtlsdr detaches the kernel driver"
+step "librtlsdr detaches the kernel driver"
 in_image 'grep -q libusb_detach_kernel_driver /usr/lib/*/librtlsdr.so.*' \
     || fail "librtlsdr was built without DETACH_KERNEL_DRIVER"
 
-echo "==> no init scripts that piaware could call"
+step "no init scripts that piaware could call"
 out="$(in_image 'ls /etc/init.d/ | grep -E "^(dump1090|skyaware978|piaware)" || true')"
 [[ -z "${out}" ]] || fail "found init scripts: ${out}"
 
-echo "==> piaware updates are off by default"
-out="$(in_image 'piaware-config -showall 2>&1 | grep -E "^#?allow-(auto|manual)-updates" || true')"
-[[ "$(grep -c ' no ' <<<"${out}")" == "2" ]] || fail "unexpected: ${out}"
+step "the log filter hides feeder IDs and positions"
+out="$(in_image "printf '%s\n' 'my feeder ID is ${TEST_FEEDER_ID}' \
+    'Starting faup1090: /usr/lib/piaware/helpers/faup1090 --stdout --lat ${TEST_LAT} --lon ${TEST_LON}' \
+    'gpsd reported location: ${TEST_LAT}, ${TEST_LON}, 7m' \
+    'an ordinary line' | /usr/local/lib/piaware-app/log-filter")"
+[[ "${out}" == *"my feeder ID is 0a1b2c3d-... (hidden)"* ]] || fail "feeder ID not masked: ${out}"
+[[ "${out}" == *"/data/piaware/feeder_id"* ]] || fail "no hint where to find the feeder ID"
+[[ "${out}" == *"an ordinary line"* ]] || fail "an ordinary line was changed"
+[[ "${out}" != *"${TEST_FEEDER_ID}"* && "${out}" != *"12.34"* && "${out}" != *"65.43"* ]] \
+    || fail "the filter leaks: ${out}"
 
-echo "==> start with an external receiver that does not exist"
+step "start with an external receiver that does not exist"
+start_network
+start_mock_supervisor
 cat > "${DATA}/options.json" <<JSON
 {"receiver_type": "external", "external_host": "192.0.2.1", "external_port": 30005,
- "gain": "autogain", "ppm": 0, "log_level": "info"}
+ "gain": "autogain", "ppm": 0, "allow_mlat": true, "mlat_results": true,
+ "json_location_accuracy": 1, "log_level": "info"}
 JSON
-"${ENGINE}" run -d --name "${NAME}" --platform "linux/${ARCH}" \
-    --tmpfs /tmp -v "${DATA}:/data:z" "${IMAGE}" >/dev/null
-wait_for_log "Starting dump1090-fa without a receiver" 60
-wait_for_log "No Beast data from 192.0.2.1:30005" 60
-sleep 5
-[[ "$("${ENGINE}" inspect -f '{{.State.Running}}' "${NAME}")" == "true" ]] \
-    || fail "the container is not running"
+mkdir -p "${DATA}/piaware"
+echo "${TEST_FEEDER_ID}" > "${DATA}/piaware/feeder_id"
+start_app
+wait_for_log "Starting dump1090-fa without a receiver" 90
+wait_for_log "No Beast data from 192.0.2.1:30005" 90
+wait_for_log "Starting piaware" 30
+wait_for_log "Starting the web server" 30
+sleep 10
+app_running || fail "the container is not running"
 
-echo "==> aircraft.json is written and the health check passes"
-"${ENGINE}" exec "${NAME}" /usr/local/bin/healthcheck || fail "health check failed"
-"${ENGINE}" exec "${NAME}" jq -e '.aircraft | type == "array"' /tmp/dump1090-fa/aircraft.json \
-    >/dev/null || fail "aircraft.json is not valid"
+step "position taken from Home Assistant, with the token"
+logged "Receiver position taken from Home Assistant" || fail "position not taken from Home Assistant"
+grep -q "^GET /core/api/config " "${MOCK_DIR}/requests.log" || fail "unexpected request to the Supervisor"
+grep -q "^Authorization: Bearer test-token$" "${MOCK_DIR}/requests.log" || fail "token not sent"
+[[ "$(grep -c '^GET ' "${MOCK_DIR}/requests.log")" == "1" ]] || fail "more than one request to Core"
 
-echo "==> the decoder runs as an unprivileged user and listens on the Beast port"
-# Read the uid from /proc: under qemu the process name is that of the emulator
-out="$("${ENGINE}" exec "${NAME}" bash -c '
-    want="$(id -u dump1090)"
-    for dir in /proc/[0-9]*; do
-        if tr "\0" " " < "${dir}/cmdline" 2>/dev/null | grep -Eq "^(/usr/bin/qemu[^ ]* )?/usr/bin/dump1090-fa "; then
-            uid="$(awk "/^Uid:/ {print \$2}" "${dir}/status")"
-            [[ "${uid}" == "${want}" ]] && echo ok || echo "uid ${uid}"
-            exit 0
-        fi
-    done
-    echo "not found"')"
-[[ "${out}" == "ok" ]] || fail "dump1090-fa does not run as user dump1090: ${out}"
-"${ENGINE}" exec "${NAME}" bash -c 'exec 3<>/dev/tcp/127.0.0.1/30005' \
-    || fail "nothing listens on port 30005"
-
-echo "==> stop"
-"${ENGINE}" stop -t 15 "${NAME}" >/dev/null
-code="$("${ENGINE}" inspect -f '{{.State.ExitCode}}' "${NAME}")"
-[[ "${code}" == "0" ]] || fail "exit code ${code} after stop"
-
-echo "==> an invalid receiver_type stops the container with an error"
-"${ENGINE}" rm -f "${NAME}" >/dev/null
-echo '{"receiver_type": "nonsense"}' > "${DATA}/options.json"
-"${ENGINE}" run -d --name "${NAME}" --platform "linux/${ARCH}" \
-    --tmpfs /tmp -v "${DATA}:/data:z" "${IMAGE}" >/dev/null
-wait_for_log "Unknown receiver_type 'nonsense'" 60
-for _ in $(seq 1 30); do
-    [[ "$("${ENGINE}" inspect -f '{{.State.Running}}' "${NAME}")" == "false" ]] && break
-    sleep 1
+step "feeder ID from /data, piaware configuration"
+logged "Using feeder ID 0a1b2c3d-... stored in /data" || fail "stored feeder ID not reported"
+out="$(app_exec piaware-config -showall 2>&1)"
+for want in "receiver-type +other" "receiver-host +localhost" "receiver-port +30005" \
+    "allow-auto-updates +no" "allow-manual-updates +no" "allow-mlat +yes" "mlat-results +yes"; do
+    grep -Eq "^${want} " <<<"${out}" || fail "piaware-config: '${want}' not set"
 done
-[[ "$("${ENGINE}" inspect -f '{{.State.Running}}' "${NAME}")" == "false" ]] \
-    || fail "the container keeps running with an invalid receiver_type"
+
+step "every service runs as the intended user"
+[[ "$(process_user '/usr/bin/dump1090-fa ')" == "dump1090" ]] || fail "dump1090-fa: $(process_user '/usr/bin/dump1090-fa ')"
+[[ "$(process_user '/usr/bin/piaware ')" == "piaware" ]] || fail "piaware: $(process_user '/usr/bin/piaware ')"
+[[ "$(process_user '/usr/sbin/lighttpd ')" == "www-data" ]] || fail "lighttpd: $(process_user '/usr/sbin/lighttpd ')"
+
+step "endpoints on the internal port 8081"
+for path in / /data/aircraft.json /data/receiver.json /health; do
+    code="$(http_code 172.30.32.20 "http://${APP_IP}:8081${path}")"
+    [[ "${code}" == "200" ]] || fail "8081${path} gives ${code}"
+done
+for _ in $(seq 1 60); do
+    code="$(http_code 172.30.32.20 "http://${APP_IP}:8081/status.json")"
+    [[ "${code}" == "200" ]] && break
+    sleep 2
+done
+[[ "${code}" == "200" ]] || fail "8081/status.json gives ${code}"
+body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/health")"
+[[ "$(jq -r '.status' <<<"${body}")" == "ok" ]] || fail "/health body: ${body}"
+body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/data/receiver.json")"
+jq -e '.version and .lat and .lon' <<<"${body}" >/dev/null || fail "receiver.json: ${body}"
+body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/status.json")"
+jq -e '.piaware and .radio' <<<"${body}" >/dev/null || fail "status.json: ${body}"
+body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/")"
+[[ "${body}" == *"SkyAware"* ]] || fail "the page on / is not SkyAware"
+[[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/data/")" == "403" ]] || fail "directory listing is not refused"
+code="$(http_code 172.30.32.20 "http://${APP_IP}:8081/data/aircraft.json" -d x)"
+[[ "${code}" == "403" ]] || fail "POST gives ${code}, expected 403"
+
+step "ingress port 8080 only for the ingress proxy"
+[[ "$(http_code "${INGRESS_IP}" "http://${APP_IP}:8080/")" == "200" ]] || fail "ingress address is refused"
+[[ "$(http_code "${INGRESS_IP}" "http://${APP_IP}:8080/data/aircraft.json")" == "200" ]] || fail "JSON via ingress"
+[[ "$(http_code 172.30.32.20 "http://${APP_IP}:8080/")" == "403" ]] || fail "another address is not refused on 8080"
+
+step "SkyAware uses relative paths only"
+out="$(in_image "grep -c \"ajax('/\" /usr/share/skyaware/html/script.js || true")"
+[[ "${out}" == "0" ]] || fail "script.js has ${out} absolute ajax paths"
+
+step "nothing secret in the log"
+no_secrets_in_log
+
+step "/health turns 503 when the decoder hangs, and recovers"
+app_exec bash -c 'for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/dev/null | grep -Eq "^(/usr/bin/qemu[^ ]* )?/usr/bin/dump1090-fa " && kill -STOP "${d#/proc/}"; done; true'
+sleep 66
+[[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/health")" == "503" ]] || fail "/health is not 503 with a stopped decoder"
+app_exec /usr/local/bin/healthcheck >/dev/null && fail "the HEALTHCHECK command still passes"
+app_exec bash -c 'for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/dev/null | grep -Eq "^(/usr/bin/qemu[^ ]* )?/usr/bin/dump1090-fa " && kill -CONT "${d#/proc/}"; done; true'
+sleep 5
+[[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/health")" == "200" ]] || fail "/health does not recover"
+
+step "stop"
+"${ENGINE}" stop -t 20 "${APP}" >/dev/null
+code="$("${ENGINE}" inspect -f '{{.State.ExitCode}}' "${APP}")"
+[[ "${code}" == "0" ]] || fail "exit code ${code} after stop"
 
 echo "smoke test passed (${ARCH})"

@@ -1,7 +1,7 @@
 ---
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: PiAware
-version: "0.2.0"
+version: "0.3.0"
 slug: piaware
 description: >-
   ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware map
@@ -11,17 +11,43 @@ arch:
   - amd64
 init: false
 stage: experimental
+usb: true
+udev: true
 tmpfs: true
+homeassistant_api: true
+ingress: true
+ingress_port: 8080
+panel_icon: mdi:airplane
+panel_title: SkyAware
+ports:
+  8081/tcp: null
+  30005/tcp: null
+  30105/tcp: null
+  30003/tcp: null
+ports_description:
+  8081/tcp: SkyAware map and JSON without Home Assistant login
+  30005/tcp: Beast output of the decoder
+  30105/tcp: Beast output of the MLAT results
+  30003/tcp: BaseStation (SBS) output of the decoder
 options:
   receiver_type: rtlsdr
   gain: autogain
   ppm: 0
+  allow_mlat: true
+  mlat_results: true
+  json_location_accuracy: 1
   log_level: info
 schema:
+  feeder_id: "match(^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$)?"
+  latitude: "float(-90,90)?"
+  longitude: "float(-180,180)?"
   receiver_type: "list(rtlsdr|external)"
   external_host: "str?"
   external_port: "port?"
   device_serial: "str?"
   gain: "match(^(autogain|max|[0-9]{1,2}(\\.[0-9])?)$)"
   ppm: "int(-200,200)"
+  allow_mlat: bool
+  mlat_results: bool
+  json_location_accuracy: "int(0,2)"
   log_level: "list(trace|debug|info|notice|warning|error|fatal)"

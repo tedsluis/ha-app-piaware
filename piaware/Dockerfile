@@ -121,6 +121,9 @@ RUN \
         socat \
     # piaware looks for init scripts to restart the decoder; there must be none
     && rm -f /etc/init.d/dump1090* /etc/init.d/piaware* /etc/init.d/skyaware978* \
+    # SkyAware asks for /status.json with an absolute path, which breaks behind ingress
+    && [ "$(grep -c "ajax('/status.json'" /usr/share/skyaware/html/script.js)" = "2" ] \
+    && sed -i "s|ajax('/status.json'|ajax('status.json'|" /usr/share/skyaware/html/script.js \
     && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
 # Services, scripts and configuration

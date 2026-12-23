@@ -23,4 +23,6 @@ echo "==> build ${IMAGE}"
     --label "io.hass.type=app" \
     -t "${IMAGE}" piaware
 
-exec tests/smoke.sh "${IMAGE}" "${ARCH}"
+tests/options.sh "${IMAGE}" "${ARCH}"
+tests/smoke.sh "${IMAGE}" "${ARCH}"
+tests/persistence.sh "${IMAGE}" "${ARCH}"
