@@ -122,6 +122,8 @@ step "ingress port 8080 only for the ingress proxy"
 step "SkyAware uses relative paths only"
 out="$(in_image "grep -c \"ajax('/\" /usr/share/skyaware/html/script.js || true")"
 [[ "${out}" == "0" ]] || fail "script.js has ${out} absolute ajax paths"
+out="$(in_image "grep -c 'name=\"referrer\" content=\"strict-origin-when-cross-origin\"' /usr/share/skyaware/html/index.html || true")"
+[[ "${out}" == "1" ]] || fail "index.html has no referrer policy for the map tiles"
 
 step "nothing secret in the log"
 no_secrets_in_log

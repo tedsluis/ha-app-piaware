@@ -124,6 +124,11 @@ RUN \
     # SkyAware asks for /status.json with an absolute path, which breaks behind ingress
     && [ "$(grep -c "ajax('/status.json'" /usr/share/skyaware/html/script.js)" = "2" ] \
     && sed -i "s|ajax('/status.json'|ajax('status.json'|" /usr/share/skyaware/html/script.js \
+    # Home Assistant serves ingress pages with "Referrer-Policy: no-referrer";
+    # OpenStreetMap refuses map tiles to pages that send no referrer
+    && [ "$(grep -c '<meta charset="utf-8"/>' /usr/share/skyaware/html/index.html)" = "1" ] \
+    && sed -i 's|<meta charset="utf-8"/>|&<meta name="referrer" content="strict-origin-when-cross-origin"/>|' \
+        /usr/share/skyaware/html/index.html \
     && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
 # Services, scripts and configuration

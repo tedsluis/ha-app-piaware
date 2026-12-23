@@ -159,4 +159,13 @@ The tests run on a container network without internet, with the Supervisor's sub
 stand-in for the Supervisor. piaware cannot log in there, so no test creates a feeder at
 FlightAware. Consequence: receiving a *new* feeder ID is first exercised in phase 4.
 
+## D22. Referrer policy for the map tiles — decided (phase 4)
+
+Home Assistant answers every request, ingress included, with `Referrer-Policy: no-referrer`.
+SkyAware then asks OpenStreetMap for tiles without a referrer, and OpenStreetMap answers such
+pages with "403 Access blocked" tiles (seen on the Yellow on 2026-12-23). The build adds
+`<meta name="referrer" content="strict-origin-when-cross-origin">` to SkyAware's `index.html`.
+A meta element overrides the header for that document. Tile servers then see only the origin
+of the Home Assistant page, not the ingress path with its token.
+
 ## D21. Versioning — to be written in phase 7

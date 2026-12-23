@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- The OpenStreetMap layer works in the sidebar: the page sends a referrer again.
+
 ## 0.3.0
 
 - All options, with a check at start-up.
