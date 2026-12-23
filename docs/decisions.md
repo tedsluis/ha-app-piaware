@@ -195,4 +195,15 @@ of the Home Assistant page, not the ingress path with its token.
 - **Ingress.** The Supervisor sends `X-Ingress-Path`, not `X-Forwarded-Prefix`. The app needs
   neither: every path in SkyAware is relative.
 
+## D24. Contract for the integration — decided (phase 6)
+
+- The contract is `docs/CONTRACT.md`, version 1. `/health` carries `contract_version` and
+  `app_version`; adding fields does not raise the contract version.
+- Supervisor discovery works for any service name that the app lists under `discovery:`
+  (Supervisor source, `api/discovery.py`). It is not implemented: there is no integration to
+  receive the message, so it cannot be tested. The contract says what to add later.
+- Fixtures are real responses with the position moved and identifiers replaced; the call
+  signs and ICAO addresses are replaced too, because together with the time they show the
+  region of the receiver.
+
 ## D21. Versioning — to be written in phase 7

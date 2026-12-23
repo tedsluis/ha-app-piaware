@@ -13,8 +13,8 @@ Stop at the end of every phase and wait for the owner's approval.
 | 2 Image with the software | done and approved 2026-12-23 |
 | 3 Configuration and services | done 2026-12-23, approved |
 | 4 Install on Home Assistant, test with the stick | done 2026-12-23, approved |
-| 5 Hardening | done 2026-12-23, waiting for approval |
-| 6 Contract and fixtures | not started |
+| 5 Hardening | done 2026-12-23, approved |
+| 6 Contract and fixtures | done 2026-12-24, waiting for approval |
 | 7 CI, releases, upgrade path | not started (push/publish needs approval) |
 | 8 Documentation and handover | not started |
 
@@ -253,6 +253,31 @@ Left on the Yellow: test backup `892b13e1`, and the image
 
 Open for the user: repeat the unplug test with the stick away for a minute
 (optional; the wrong-serial test covers the same path).
+
+## Phase 6
+
+Approved 2026-12-23 ("go on"), including one read from the Core container.
+Version on the Yellow: 0.5.0.
+
+- `docs/CONTRACT.md`: hostnames and how to find them, the five endpoints with
+  fields, units and optional fields, version fields, discovery, limits.
+- `/health` now reports `app_version` and `contract_version` (1), because no
+  endpoint exposed the app version.
+- `tests/fixtures/`: 11 files with a README. Position moved to 40.0, -30.0
+  with all aircraft moved by the same offset; ICAO addresses, call signs and
+  `site_url` replaced. Variants with missing optional fields: empty aircraft
+  list, receiver without position, stats without `adaptive` and signal
+  levels, status unclaimed (derived, not captured) and offline, health stale.
+- `tests/fixtures.sh` (part of `tests/lint.sh`) checks the fixtures for valid
+  JSON and for real UUIDs, statistics URLs, positions and ICAO addresses. A
+  one-off comparison with the real values found nothing.
+- From the Core container (`docker exec homeassistant curl`): `/`,
+  `/data/aircraft.json`, `/data/stats.json`, `/data/receiver.json`,
+  `/status.json` and `/health` on `http://local-piaware:8081` give 200 in
+  about 3 ms; port 8080 gives 403.
+- Discovery: possible with an own service name without Supervisor changes
+  (D24); not implemented, because it cannot be tested without the integration.
+- Backup before the update: `pre-piaware-contract-20261223` (`61b2c886`).
 
 ## Notes for the next session
 
