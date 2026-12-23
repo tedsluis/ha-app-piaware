@@ -8,16 +8,14 @@ ARG BUILD_FROM=ghcr.io/home-assistant/base-debian:trixie@sha256:a7e1db1748f4b3c2
 FROM ${BUILD_FROM} AS base
 
 # ------------------------------------------------------------------------------
-# arm64: nothing to build, FlightAware publishes packages for this architecture
+# Packages. FlightAware publishes packages for arm64 only, so for amd64 they are
+# built here from the official source. On arm64 this stage only creates an empty
+# /out. One stage with a condition, instead of one stage per architecture, so
+# that every build engine does the same amount of work.
 # ------------------------------------------------------------------------------
-FROM base AS packages-arm64
-RUN mkdir /out
+FROM base AS packages
 
-# ------------------------------------------------------------------------------
-# amd64: FlightAware publishes no packages, build them from the official source
-# ------------------------------------------------------------------------------
-FROM base AS packages-amd64
-
+ARG TARGETARCH
 # renovate: datasource=github-tags depName=flightaware/piaware_builder
 ARG PIAWARE_VERSION=11.1
 # renovate: datasource=github-tags depName=flightaware/dump1090
@@ -27,57 +25,57 @@ ARG TCLLAUNCHER_VERSION=1.10
 # renovate: datasource=github-tags depName=mutability/mlat-client
 ARG MLAT_CLIENT_VERSION=0.2.13
 
+WORKDIR /build
+
+# Build tools
 # hadolint ignore=DL3008
 RUN \
-    apt-get update \
-    && apt-get install -y --no-install-recommends \
-        build-essential \
-        debhelper \
-        devscripts \
-        git \
-        patch \
-        wget \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /build
+    mkdir /out \
+    && if [ "${TARGETARCH}" = "amd64" ]; then \
+        apt-get update \
+        && apt-get install -y --no-install-recommends \
+            build-essential \
+            debhelper \
+            devscripts \
+            git \
+            patch \
+            wget \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
 
 # dump1090-fa, with RTL-SDR support only
 # hadolint ignore=DL3003
 RUN \
-    git clone --quiet --depth 1 --branch "v${DUMP1090_VERSION}" \
-        https://github.com/flightaware/dump1090.git dump1090 \
-    && dump1090/prepare-build.sh trixie /build/package-dump1090 \
-    && cd /build/package-dump1090 \
-    && export DEB_BUILD_PROFILES="custom rtlsdr" \
-    && apt-get update \
-    && apt-get build-dep -y --no-install-recommends . \
-    && dpkg-buildpackage -b --no-sign \
-    && rm -rf /var/lib/apt/lists/*
+    if [ "${TARGETARCH}" = "amd64" ]; then \
+        git clone --quiet --depth 1 --branch "v${DUMP1090_VERSION}" \
+            https://github.com/flightaware/dump1090.git dump1090 \
+        && dump1090/prepare-build.sh trixie /build/package-dump1090 \
+        && cd /build/package-dump1090 \
+        && export DEB_BUILD_PROFILES="custom rtlsdr" \
+        && apt-get update \
+        && apt-get build-dep -y --no-install-recommends . \
+        && dpkg-buildpackage -b --no-sign \
+        && cp /build/dump1090-fa_*.deb /out/ \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
 
 # piaware, with the pinned tcllauncher and mlat-client
 # hadolint ignore=DL3003
 RUN \
-    git clone --quiet --depth 1 --branch "v${PIAWARE_VERSION}" \
-        https://github.com/flightaware/piaware_builder.git piaware_builder \
-    && grep -q "piaware.git v${PIAWARE_VERSION} " piaware_builder/sensible-build.sh \
-    && grep -q "tcllauncher.git v${TCLLAUNCHER_VERSION} " piaware_builder/sensible-build.sh \
-    && grep -q "mlat-client.git v${MLAT_CLIENT_VERSION} " piaware_builder/sensible-build.sh \
-    && piaware_builder/sensible-build.sh trixie /build/package-piaware \
-    && cd /build/package-piaware \
-    && apt-get update \
-    && apt-get build-dep -y --no-install-recommends . \
-    && dpkg-buildpackage -b --no-sign \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN \
-    mkdir /out \
-    && cp /build/dump1090-fa_*.deb /build/piaware_*.deb /out/
-
-# ------------------------------------------------------------------------------
-# Pick the package source for the target architecture
-# ------------------------------------------------------------------------------
-# hadolint ignore=DL3006
-FROM packages-${TARGETARCH} AS packages
+    if [ "${TARGETARCH}" = "amd64" ]; then \
+        git clone --quiet --depth 1 --branch "v${PIAWARE_VERSION}" \
+            https://github.com/flightaware/piaware_builder.git piaware_builder \
+        && grep -q "piaware.git v${PIAWARE_VERSION} " piaware_builder/sensible-build.sh \
+        && grep -q "tcllauncher.git v${TCLLAUNCHER_VERSION} " piaware_builder/sensible-build.sh \
+        && grep -q "mlat-client.git v${MLAT_CLIENT_VERSION} " piaware_builder/sensible-build.sh \
+        && piaware_builder/sensible-build.sh trixie /build/package-piaware \
+        && cd /build/package-piaware \
+        && apt-get update \
+        && apt-get build-dep -y --no-install-recommends . \
+        && dpkg-buildpackage -b --no-sign \
+        && cp /build/piaware_*.deb /out/ \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
 
 # ------------------------------------------------------------------------------
 # Runtime image
