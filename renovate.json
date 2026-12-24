@@ -46,11 +46,9 @@
       "groupName": "FlightAware piaware and dump1090-fa"
     },
     {
-      "description": "tcllauncher and mlat-client are fixed by piaware_builder; the build checks that",
+      "description": "tcllauncher and mlat-client are dictated by piaware_builder (the build checks that); they change only together with piaware",
       "matchPackageNames": ["flightaware/tcllauncher", "mutability/mlat-client"],
-      "prBodyNotes": [
-        "The build fails unless `sensible-build.sh` of the pinned piaware_builder asks for exactly this version. Merge only together with a piaware update that needs it."
-      ]
+      "enabled": false
     },
     {
       "description": "Anything in the image needs a version bump and a changelog entry, which Renovate cannot write",
