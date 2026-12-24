@@ -316,11 +316,6 @@ Deviations and findings:
 - Workflow logs cannot be read without a GitHub login on the workstation
   (`gh` is not installed); results were read from the public API.
 
-Left on the Yellow, to remove only after approval: the local app
-`local_piaware` 0.5.0 (stopped, manual start, Watchdog off) with its data and
-the folder `/addons/piaware`; the images `local/aarch64-addon-piaware:0.5.0`
-and `:0.4.1`; the test backup `892b13e1`.
-
 ## Phase 8
 
 Approved 2026-12-24. Renovate was activated by the owner (Dependency Dashboard
@@ -336,8 +331,15 @@ its own, see `renovate.json`).
   up, open points); handover report given to the owner.
 - No new app version: documentation is read from the repository.
 
-Not removed, waiting for the owner: the local app `local_piaware` with
-`/addons/piaware`, two local images, the test backup `892b13e1`.
+Approved and done on 2026-12-24 after the handover: the local app
+`local_piaware`, the folder `/addons/piaware`, the local images and the backups
+`892b13e1`, `a72222c1`, `4b3da400`, `61b2c886` and `e58c7d6a` are removed. Kept:
+`pre-piaware-overstap-20261224` (`877c7a20`). Renovate pull request 1 stays open
+on purpose; its amd64 build fails by design (the tcllauncher check).
+
+Ideas for later, not decided: an independent review, a screenshot in the
+documentation (mind the receiver position), leaving `stage: experimental`, and
+trying existing integrations before building one.
 
 ## Notes for the next session
 

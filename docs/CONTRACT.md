@@ -243,3 +243,18 @@ This can be added without raising `contract_version`.
 - No UAT (978 MHz) data.
 - The Beast, SBS and MLAT result ports (30005, 30003, 30105) are raw data
   streams for other programs, not part of this contract.
+
+## Recommendations for an integration
+
+- Before building one: existing integrations and cards read the dump1090 JSON
+  format from a URL (for example "ADSB Aircraft Tracker", "ADS-B Station" and
+  the "fr24 card"). From Home Assistant Core they can use
+  `http://<hostname>:8081/data/aircraft.json` without opening a port. Not tested.
+- Do not hard-code the hostname (section 1); fall back to manual input.
+- Start with `/health`: refuse a `contract_version` higher than the one the
+  integration knows, and show `app_version` as the software version of the device.
+- Useful sensors: aircraft total and with position, messages per second,
+  maximum range and signal level from `stats.json`; the state of piaware,
+  radio and MLAT from `/status.json`; a problem sensor from `/health`.
+- Poll `aircraft.json` every 5 to 10 seconds and `stats.json` once a minute.
+- Test against `tests/fixtures/`, which include the cases with missing fields.
