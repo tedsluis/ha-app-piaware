@@ -14,8 +14,8 @@ Stop at the end of every phase and wait for the owner's approval.
 | 3 Configuration and services | done 2026-12-23, approved |
 | 4 Install on Home Assistant, test with the stick | done 2026-12-23, approved |
 | 5 Hardening | done 2026-12-23, approved |
-| 6 Contract and fixtures | done 2026-12-24, waiting for approval |
-| 7 CI, releases, upgrade path | not started (push/publish needs approval) |
+| 6 Contract and fixtures | done 2026-12-24, approved |
+| 7 CI, releases, upgrade path | done 2026-12-24, waiting for approval |
 | 8 Documentation and handover | not started |
 
 ## Phase 0
@@ -279,9 +279,52 @@ Version on the Yellow: 0.5.0.
   (D24); not implemented, because it cannot be tested without the integration.
 - Backup before the update: `pre-piaware-contract-20261223` (`61b2c886`).
 
+## Phase 7
+
+Approved 2026-12-24 ("akkoord op alles"): push to `main`, publish images and a
+release, switch the Yellow from the local app to the app from GitHub.
+
+- Workflows: `Lint` (now also actionlint), `Test` (builds with podman on a
+  runner of each architecture and runs the options, smoke and persistence
+  tests), `Build` (home-assistant/builder actions, pinned by commit; publishes
+  and signs on a tag `v<version>` and creates the GitHub release). All three
+  green on `main`.
+- `image: ghcr.io/tedsluis/app-piaware` in `config.yaml`.
+- `renovate.json`: base image digest, piaware, dump1090-fa, tcllauncher,
+  mlat-client, GitHub Actions, linter images. Not active until the owner
+  installs the Renovate app on the repository.
+- D21: versioning, breaking changes, option schema, release order (tag first,
+  then `main`).
+
+| Acceptance | Evidence |
+|---|---|
+| A trial release builds both architectures | `v0.6.0` and `v0.6.1`: jobs Build amd64 (about 4 min), Build aarch64 (about 2 min), manifest and release succeeded; `ghcr.io/tedsluis/app-piaware:0.6.1` is an index with arm64 and amd64, pullable without login; the smoke test passes on the published amd64 image |
+| Switch from local to repository | Backup `pre-piaware-overstap-20261224` (`877c7a20`). Repository added (`367a24ff`), 0.6.0 installed in 12 s (pulled, not built), options copied plus `feeder_id` (hashes equal), local app stopped and set to manual start, new app started: 11 s without the receiver, same first eight characters of the feeder ID, logged in under the same account, rating 8, own AppArmor profile, no host ports, healthy |
+| Upgrade test | Tag `v0.6.1` pushed first: the Yellow saw no update. After pushing `main` and a store reload: update in 21 s, started at the first attempt, options hash and stored feeder ID hash unchanged, Watchdog and start on boot unchanged, `/health` reports 0.6.1, piaware, radio and MLAT green, `ha resolution info` unchanged |
+
+Deviations and findings:
+
+- Publication is triggered by a tag instead of a release made by hand; the
+  workflow creates the release (D21).
+- The packages on GHCR were public right away; no action of the owner needed.
+- Three throw-away containers of the AppArmor investigation of phase 5
+  (2026-12-23 22:42, no network, no devices) were still running. They were
+  started by this work and are stopped and gone. That is why the image
+  `local/aarch64-addon-piaware:0.4.1` was still there.
+- The start failure after the 0.4.1 update did not come back: install, start
+  and update of the repository app worked at the first attempt.
+- Workflow logs cannot be read without a GitHub login on the workstation
+  (`gh` is not installed); results were read from the public API.
+
+Left on the Yellow, to remove only after approval: the local app
+`local_piaware` 0.5.0 (stopped, manual start, Watchdog off) with its data and
+the folder `/addons/piaware`; the images `local/aarch64-addon-piaware:0.5.0`
+and `:0.4.1`; the test backup `892b13e1`.
+
 ## Notes for the next session
 
-- The clone is in `~/ha-app-piaware`. Push only after approval.
+- The clone is in `~/ha-app-piaware`. Pushing to `main` and tagging releases was
+  approved on 2026-12-24. The running app is `367a24ff_piaware`.
 - Source checkouts used in phase 0 were temporary; clone again when needed
   (`flightaware/piaware`, `dump1090`, `piaware_builder` at `v11.1`; `home-assistant/supervisor`).
 - Base image digest (multi-arch index, 2026-12-23):
