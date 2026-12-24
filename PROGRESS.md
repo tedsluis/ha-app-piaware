@@ -354,6 +354,11 @@ trying existing integrations before building one.
   decoder runs as `367a24ff_piaware//decoder (enforce)`.
 - 0.7.2: the four smaller points of the review (D25). All 16 findings are closed.
   Installed on the Yellow on 2026-12-24 (update in 14 seconds, everything kept).
+- After 0.7.2, without a new version (D26): Renovate now updates the pinned
+  commits itself, `tests/update-pins.sh`, `tests/device.sh` (read-only part
+  passes on the Yellow), documentation for a receiver on another machine and
+  the MLAT results licence. The offered screenshot is not used: it shows the
+  site marker and the distance column.
 - The custom integration "ADS-B Station" (mirkin-pixel/ha-adsb-station 1.6.3)
   reads `http://367a24ff-piaware:8081/data/aircraft.json` from Core and creates
   53 entities with plausible values. Its PiAware feeder entry (host

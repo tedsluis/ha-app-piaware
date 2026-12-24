@@ -2,6 +2,32 @@
 ARG BUILD_FROM=ghcr.io/home-assistant/base-debian:trixie@sha256:a7e1db1748f4b3c2d5c01d680f5f85ab32bfd3a0d320d1a9647e6a74e049ed9e
 
 # ------------------------------------------------------------------------------
+# The FlightAware sources, for both build stages
+# ------------------------------------------------------------------------------
+# Every source is pinned to a tag and to the commit behind that tag. A tag can
+# be moved, a commit cannot: the build stops when a checkout is not exactly
+# this commit. Renovate updates each version together with its commit.
+# renovate: datasource=github-tags depName=flightaware/piaware_builder
+ARG PIAWARE_BUILDER_VERSION=11.1
+ARG PIAWARE_BUILDER_COMMIT=27f17b2938322d2e695739aed0ae8b61bbc00f33
+# renovate: datasource=github-tags depName=flightaware/piaware
+ARG PIAWARE_VERSION=11.1
+ARG PIAWARE_COMMIT=8480286b449e88d8446bc56068ef80eb2d8c8c82
+# renovate: datasource=github-tags depName=flightaware/dump1090
+ARG DUMP1090_VERSION=11.1
+ARG DUMP1090_COMMIT=0339a57b89cd6e61856cbb13ae342c31ae7be5ac
+# renovate: datasource=github-tags depName=flightaware/dump978
+ARG DUMP978_VERSION=11.1
+ARG DUMP978_COMMIT=f40aa9a0d2d0a0067c0c628b44ba316f7049b8ce
+# These two are chosen by piaware_builder, not by us. Renovate leaves them
+# alone; when piaware_builder moves to another version the build says so, and
+# tests/update-pins.sh rewrites the four lines.
+ARG TCLLAUNCHER_VERSION=1.10
+ARG TCLLAUNCHER_COMMIT=191986719758b51d75d2604d5c98193e27d4337d
+ARG MLAT_CLIENT_VERSION=0.2.13
+ARG MLAT_CLIENT_COMMIT=fe70767be859100176983b948140046b6ecdd34a
+
+# ------------------------------------------------------------------------------
 # Common base
 # ------------------------------------------------------------------------------
 # hadolint ignore=DL3006
@@ -16,28 +42,24 @@ FROM ${BUILD_FROM} AS base
 FROM base AS packages
 
 ARG TARGETARCH
-# renovate: datasource=github-tags depName=flightaware/piaware_builder
-ARG PIAWARE_VERSION=11.1
-# renovate: datasource=github-tags depName=flightaware/dump1090
-ARG DUMP1090_VERSION=11.1
-# renovate: datasource=github-tags depName=flightaware/tcllauncher
-ARG TCLLAUNCHER_VERSION=1.10
-# renovate: datasource=github-tags depName=mutability/mlat-client
-ARG MLAT_CLIENT_VERSION=0.2.13
-# The commits behind those tags. A tag can be moved, a commit cannot: the build
-# stops when a checkout is not exactly this commit. Update them together with
-# the versions above (git ls-remote <repository> "refs/tags/v<version>^{}").
-ARG PIAWARE_BUILDER_COMMIT=27f17b2938322d2e695739aed0ae8b61bbc00f33
-ARG PIAWARE_COMMIT=8480286b449e88d8446bc56068ef80eb2d8c8c82
-ARG DUMP1090_COMMIT=0339a57b89cd6e61856cbb13ae342c31ae7be5ac
-ARG DUMP978_COMMIT=f40aa9a0d2d0a0067c0c628b44ba316f7049b8ce
-ARG TCLLAUNCHER_COMMIT=191986719758b51d75d2604d5c98193e27d4337d
-ARG MLAT_CLIENT_COMMIT=fe70767be859100176983b948140046b6ecdd34a
+# The pinned sources, set before the first FROM
+ARG PIAWARE_BUILDER_VERSION
+ARG PIAWARE_BUILDER_COMMIT
+ARG PIAWARE_VERSION
+ARG PIAWARE_COMMIT
+ARG DUMP1090_VERSION
+ARG DUMP1090_COMMIT
+ARG DUMP978_VERSION
+ARG DUMP978_COMMIT
+ARG TCLLAUNCHER_VERSION
+ARG TCLLAUNCHER_COMMIT
+ARG MLAT_CLIENT_VERSION
+ARG MLAT_CLIENT_COMMIT
 
 WORKDIR /build
 
-# Build tools
-# hadolint ignore=DL3008
+# Build tools and the two checks used below
+# hadolint ignore=DL3008,SC2016
 RUN \
     mkdir /out \
     && if [ "${TARGETARCH}" = "amd64" ]; then \
@@ -49,7 +71,19 @@ RUN \
             git \
             patch \
             wget \
-        && rm -rf /var/lib/apt/lists/*; \
+        && rm -rf /var/lib/apt/lists/* \
+        # check-pin <directory> <commit>: the checkout must be exactly this commit
+        && printf '%s\n' '#!/bin/sh' \
+            'found="$(git -C "/build/$1" rev-parse HEAD)"' \
+            '[ "${found}" = "$2" ] && exit 0' \
+            'echo "PIN MISMATCH: $1 is at commit ${found}, the Dockerfile expects $2. Run tests/update-pins.sh." >&2' \
+            'exit 1' > /build/check-pin \
+        # check-version <repository> <version>: piaware_builder must use this tag
+        && printf '%s\n' '#!/bin/sh' \
+            'grep -q "/$1.git v$2 " /build/piaware_builder/sensible-build.sh && exit 0' \
+            'echo "VERSION MISMATCH: piaware_builder does not build $1 v$2. Run tests/update-pins.sh." >&2' \
+            'exit 1' > /build/check-version \
+        && chmod 755 /build/check-pin /build/check-version; \
     fi
 
 # dump1090-fa, with RTL-SDR support only
@@ -58,7 +92,7 @@ RUN \
     if [ "${TARGETARCH}" = "amd64" ]; then \
         git clone --quiet --depth 1 --branch "v${DUMP1090_VERSION}" \
             https://github.com/flightaware/dump1090.git dump1090 \
-        && [ "$(git -C dump1090 rev-parse HEAD)" = "${DUMP1090_COMMIT}" ] \
+        && /build/check-pin dump1090 "${DUMP1090_COMMIT}" \
         && dump1090/prepare-build.sh trixie /build/package-dump1090 \
         && cd /build/package-dump1090 \
         && export DEB_BUILD_PROFILES="custom rtlsdr" \
@@ -73,18 +107,20 @@ RUN \
 # hadolint ignore=DL3003
 RUN \
     if [ "${TARGETARCH}" = "amd64" ]; then \
-        git clone --quiet --depth 1 --branch "v${PIAWARE_VERSION}" \
+        git clone --quiet --depth 1 --branch "v${PIAWARE_BUILDER_VERSION}" \
             https://github.com/flightaware/piaware_builder.git piaware_builder \
-        && [ "$(git -C piaware_builder rev-parse HEAD)" = "${PIAWARE_BUILDER_COMMIT}" ] \
-        && grep -q "piaware.git v${PIAWARE_VERSION} " piaware_builder/sensible-build.sh \
-        && grep -q "tcllauncher.git v${TCLLAUNCHER_VERSION} " piaware_builder/sensible-build.sh \
-        && grep -q "mlat-client.git v${MLAT_CLIENT_VERSION} " piaware_builder/sensible-build.sh \
+        && /build/check-pin piaware_builder "${PIAWARE_BUILDER_COMMIT}" \
+        && /build/check-version piaware "${PIAWARE_VERSION}" \
+        && /build/check-version dump1090 "${DUMP1090_VERSION}" \
+        && /build/check-version dump978 "${DUMP978_VERSION}" \
+        && /build/check-version tcllauncher "${TCLLAUNCHER_VERSION}" \
+        && /build/check-version mlat-client "${MLAT_CLIENT_VERSION}" \
         && piaware_builder/sensible-build.sh trixie /build/package-piaware \
-        && [ "$(git -C /build/package-piaware/piaware rev-parse HEAD)" = "${PIAWARE_COMMIT}" ] \
-        && [ "$(git -C /build/package-piaware/dump1090 rev-parse HEAD)" = "${DUMP1090_COMMIT}" ] \
-        && [ "$(git -C /build/package-piaware/dump978 rev-parse HEAD)" = "${DUMP978_COMMIT}" ] \
-        && [ "$(git -C /build/package-piaware/tcllauncher rev-parse HEAD)" = "${TCLLAUNCHER_COMMIT}" ] \
-        && [ "$(git -C /build/package-piaware/mlat-client rev-parse HEAD)" = "${MLAT_CLIENT_COMMIT}" ] \
+        && /build/check-pin package-piaware/piaware "${PIAWARE_COMMIT}" \
+        && /build/check-pin package-piaware/dump1090 "${DUMP1090_COMMIT}" \
+        && /build/check-pin package-piaware/dump978 "${DUMP978_COMMIT}" \
+        && /build/check-pin package-piaware/tcllauncher "${TCLLAUNCHER_COMMIT}" \
+        && /build/check-pin package-piaware/mlat-client "${MLAT_CLIENT_COMMIT}" \
         && cd /build/package-piaware \
         && apt-get update \
         && apt-get build-dep -y --no-install-recommends . \
@@ -101,10 +137,8 @@ FROM base
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG TARGETARCH
-# renovate: datasource=github-tags depName=flightaware/piaware_builder
-ARG PIAWARE_VERSION=11.1
-# renovate: datasource=github-tags depName=flightaware/dump1090
-ARG DUMP1090_VERSION=11.1
+ARG PIAWARE_VERSION
+ARG DUMP1090_VERSION
 ARG FLIGHTAWARE_APT_REPOSITORY_VERSION=1.3
 ARG FLIGHTAWARE_APT_REPOSITORY_SHA256=20bdb73536845d9d95bc4659973e7ed07bc0fbdda7491045b82a66d5361046cc
 ARG FLIGHTAWARE_APT_URL=https://www.flightaware.com/adsb/piaware/files/packages

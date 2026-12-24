@@ -320,3 +320,19 @@ Fixed in 0.7.2, the remaining points:
 - An IPv6 address as `external_host` works; `host:port` in that field is refused.
 
 Not covered by a test, because it needs the device: the AppArmor profiles and the stick.
+
+## D26. Pins that update themselves, and a test for the device
+
+- **Pins.** The versions and commits of the FlightAware sources are declared once, before
+  the first `FROM`, as pairs that Renovate understands (`currentValue` and
+  `currentDigest`). A pull request for a new piaware therefore brings the new commits.
+  tcllauncher and mlat-client are different: `piaware_builder` chooses them, so Renovate
+  cannot know the right version. The build names the mismatch (`VERSION MISMATCH`,
+  `PIN MISMATCH`) and `tests/update-pins.sh` rewrites those lines. A workflow that
+  commits to the pull request by itself was rejected: it needs a token that can write
+  to branches, for something that happens once in years.
+- **Device test.** `tests/device.sh` checks on a real installation what CI cannot: the
+  profile of each process, capabilities, the stick, reception and the connection to
+  FlightAware; with `--deny` what the decoder profile refuses. It is not part of CI.
+- **Screenshot.** Not added yet: a SkyAware screenshot must not show the site marker or
+  the distance column, which together give the position of the receiver.

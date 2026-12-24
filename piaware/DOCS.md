@@ -105,6 +105,35 @@ option and what is wrong with it, and the app stops.
 `rtlsdr: using device #0: ... SN <serial>`. Fill it in when another app uses a
 second stick, so that each app always gets its own.
 
+## A receiver on another machine
+
+The stick does not have to be in the machine that runs Home Assistant. A
+Raspberry Pi near the antenna can do the receiving, and this app does the rest:
+feeding FlightAware, MLAT, the map and the JSON.
+
+On the other machine you need dump1090-fa (or another decoder with Beast
+output, such as readsb) that listens on TCP port 30005 on the network, which
+is the default of the FlightAware packages and of the PiAware SD card image.
+
+1. Stop piaware on the other machine, so that the same aircraft are not sent
+   to FlightAware twice under two feeders:
+   `sudo systemctl disable --now piaware`. Leave `dump1090-fa` running.
+2. To keep the statistics of that receiver, copy its feeder ID
+   (`piaware-config -show feeder-id` on the other machine) to the option
+   `feeder_id` of this app.
+3. Set `receiver_type` to `external`, `external_host` to the address of the
+   other machine (give it a fixed address) and leave `external_port` at
+   `30005`.
+4. The position must be that of the antenna. Set it on your FlightAware
+   statistics page, or in `latitude` and `longitude`.
+5. Restart the app. The log shows `Relaying Beast data from <host>:30005`, and
+   the map fills within a minute.
+
+MLAT keeps working: the timestamps are made by the decoder next to the stick
+and travel with the data. The data is not encrypted, so keep both machines on
+your own network. The app reads from one source: a stick in this machine is
+not used while `receiver_type` is `external`.
+
 ## Watchdog
 
 Switch on **Watchdog** on the Info tab. Home Assistant then restarts the app
@@ -238,6 +267,11 @@ repository; on amd64 they are built from the same source tags by
 requested with a relative address, and the page sends a referrer to the map
 tile servers. Both are in the `Dockerfile` in this repository, which is the
 complete recipe for the image.
+
+MLAT positions come from FlightAware under its
+[MLAT results licence](https://github.com/flightaware/piaware/blob/master/MLAT-RESULTS-LICENSE.md):
+for your own, non-commercial use. Do not pass them on to other sites or the
+public, for example through the Beast or JSON ports of this app.
 
 FlightAware, PiAware and SkyAware are names of FlightAware; this app is not
 made or supported by FlightAware. Feeding is subject to FlightAware's terms.

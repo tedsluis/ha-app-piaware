@@ -10,10 +10,10 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "FlightAware software in the Dockerfile: ARG lines below a '# renovate:' comment",
+      "description": "FlightAware software in the Dockerfile: a '# renovate:' comment, the version and the commit of its tag",
       "managerFilePatterns": ["/^piaware/Dockerfile$/"],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nARG \\S+_VERSION=(?<currentValue>\\S+)"
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nARG \\S+_VERSION=(?<currentValue>\\S+)\\nARG \\S+_COMMIT=(?<currentDigest>[0-9a-f]{40})"
       ],
       "extractVersionTemplate": "^v(?<version>.+)$",
       "versioningTemplate": "loose"
@@ -41,20 +41,20 @@
       "enabled": false
     },
     {
-      "description": "piaware and dump1090-fa are released together and must be the same version",
-      "matchPackageNames": ["flightaware/piaware_builder", "flightaware/dump1090"],
+      "description": "The FlightAware sources are released together and must be the same version",
+      "matchPackageNames": [
+        "flightaware/piaware_builder",
+        "flightaware/piaware",
+        "flightaware/dump1090",
+        "flightaware/dump978"
+      ],
       "groupName": "FlightAware piaware and dump1090-fa"
-    },
-    {
-      "description": "tcllauncher and mlat-client are dictated by piaware_builder (the build checks that); they change only together with piaware",
-      "matchPackageNames": ["flightaware/tcllauncher", "mutability/mlat-client"],
-      "enabled": false
     },
     {
       "description": "Anything in the image needs a version bump and a changelog entry, which Renovate cannot write",
       "matchFileNames": ["piaware/**"],
       "prBodyNotes": [
-        "Before merging, bump `version` in `piaware/config.yaml`, add a matching entry to `piaware/CHANGELOG.md` and update the versions named in `piaware/DOCS.md`. For a FlightAware update, also set the `*_COMMIT` arguments in the Dockerfile to the commits of the new tags; the amd64 build fails until they match. Then push the tag `v<version>` on the last commit of this branch, wait for the workflow Build to publish the image, and only then merge without squash (decision D21)."
+        "Before merging, bump `version` in `piaware/config.yaml`, add a matching entry to `piaware/CHANGELOG.md` and update the versions named in `piaware/DOCS.md`. For a FlightAware update, the commits of the new tags are already in this pull request. Only when the amd64 build stops with `VERSION MISMATCH` (piaware_builder moved to another tcllauncher or mlat-client), run `tests/update-pins.sh` on this branch and commit the result. Then push the tag `v<version>` on the last commit of this branch, wait for the workflow Build to publish the image, and only then merge without squash (decision D21)."
       ]
     }
   ]

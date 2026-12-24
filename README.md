@@ -55,8 +55,16 @@ the app.
   check and the Home Assistant app linter in containers (`podman` by default,
   set `CONTAINER_ENGINE` to use another engine).
 - `tests/build.sh [amd64|arm64]` builds the image and runs all tests (options,
-  smoke test, feeder ID persistence). No hardware and no internet is used.
+  smoke test, feeder ID persistence, services). No hardware and no internet is used.
   Building `arm64` on an x86 machine needs `qemu-user-static`.
+- `tests/device.sh` checks a running installation: the AppArmor profiles and
+  the stick, which the tests above cannot reach. It runs as root on the Home
+  Assistant host and only reads; with `--deny` it also proves in a throw-away
+  container what the decoder profile refuses. Run it after every change to
+  `apparmor.txt` and after a Home Assistant OS update.
+- `tests/update-pins.sh` sets the pinned commits in the `Dockerfile`. Renovate
+  does this for the FlightAware sources; the script is for the two that
+  `piaware_builder` chooses.
 - Releases: bump `version` and the changelog, push the tag `v<version>`, wait
   for the workflow `Build`, push `main`. See decision D21.
 

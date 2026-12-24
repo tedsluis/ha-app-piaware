@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Checks on a real installation what the other tests cannot reach: the AppArmor
+# profiles and the RTL-SDR stick.
+#
+# Run it as root on the Home Assistant host, where the Docker socket is: for
+# example in the "Advanced SSH & Web Terminal" app with protection mode off, or
+# pipe it in from another machine:
+#     ssh <host> 'sudo bash -s' < tests/device.sh
+#     ssh <host> 'sudo bash -s -- --deny' < tests/device.sh
+#
+# Without arguments it only reads. With --deny it also starts a throw-away
+# container (no network, removed afterwards) inside the decoder profile and
+# tries what the decoder must not be able to do.
+# Usage: tests/device.sh [--deny] [slug]      default slug: 367a24ff_piaware
+# The checks are text that "check" evaluates later, so shellcheck cannot see
+# which variables and functions they use
+# shellcheck disable=SC2016,SC2034,SC2329
+set -uo pipefail
+
+DENY=0
+if [[ "${1:-}" == "--deny" ]]; then
+    DENY=1
+    shift
+fi
+SLUG="${1:-367a24ff_piaware}"
+APP="app_${SLUG}"
+failed=0
+
+ok() { echo "  ok    $1"; }
+bad() { echo "  FAIL  $1"; failed=1; }
+check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1"; fi; }
+in_app() { docker exec "${APP}" "$@"; }
+
+echo "== container ${APP}"
+check "the container runs" '[[ "$(docker inspect -f "{{.State.Running}}" "${APP}")" == "true" ]]'
+check "it runs under its own AppArmor profile" \
+    '[[ "$(docker inspect -f "{{.AppArmorProfile}}" "${APP}")" == "${SLUG}" ]]'
+check "it is not privileged" '[[ "$(docker inspect -f "{{.HostConfig.Privileged}}" "${APP}")" == "false" ]]'
+check "no port is published on the host" \
+    '[[ -z "$(docker inspect -f "{{range \$p, \$b := .NetworkSettings.Ports}}{{if \$b}}{{\$p}} {{end}}{{end}}" "${APP}")" ]]'
+
+echo "== processes"
+# name uid capabilities no-new-privileges profile, for each service process
+table="$(in_app bash -c '
+    for d in /proc/[0-9]*; do
+        line="$(tr "\0" " " < "$d/cmdline" 2>/dev/null)"
+        case "${line}" in
+            /usr/bin/dump1090-fa*) name=decoder ;;
+            /usr/bin/piaware*) name=piaware ;;
+            /usr/sbin/lighttpd*) name=lighttpd ;;
+            *) continue ;;
+        esac
+        echo "${name} $(awk "/^Uid:/{print \$2}" "$d/status") $(awk "/^CapEff:/{print \$2}" "$d/status")" \
+            "$(awk "/^NoNewPrivs:/{print \$2}" "$d/status") $(cat "$d/attr/current")"
+    done')"
+row() { awk -v name="$1" '$1 == name' <<<"${table}" | head -n 1; }
+receiver="$(in_app jq -r '.receiver_type // "rtlsdr"' /data/options.json)"
+check "the decoder is in the child profile, enforced" '[[ "$(row decoder)" == *" ${SLUG}//decoder (enforce)" ]]'
+check "the decoder has no capabilities" '[[ "$(row decoder | cut -d" " -f3)" == "0000000000000000" ]]'
+if [[ "${receiver}" == "rtlsdr" ]]; then
+    check "the decoder cannot gain privileges" '[[ "$(row decoder | cut -d" " -f4)" == "1" ]]'
+else
+    check "the decoder is not root (external receiver)" '[[ "$(row decoder | cut -d" " -f2)" != "0" ]]'
+fi
+check "piaware is not root and has no capabilities" \
+    '[[ "$(row piaware | cut -d" " -f2)" != "0" && "$(row piaware | cut -d" " -f3)" == "0000000000000000" ]]'
+check "piaware is in the main profile, enforced" '[[ "$(row piaware)" == *" ${SLUG} (enforce)" ]]'
+check "the web server is not root" '[[ "$(row lighttpd | cut -d" " -f2)" != "0" ]]'
+
+echo "== reception (${receiver})"
+log="$(docker logs "${APP}" 2>&1)"
+if [[ "${receiver}" == "rtlsdr" ]]; then
+    check "the log shows that the stick was opened" 'grep -q "rtlsdr: using device" <<<"${log}"'
+    check "the log has no USB error" '! grep -Eq "usb_claim_interface error|no supported devices" <<<"$(tail -n 200 <<<"${log}")"'
+fi
+check "/health answers ok" '[[ "$(in_app curl -s -m 5 localhost:8081/health | jq -r .status)" == "ok" ]]'
+first="$(in_app curl -s -m 5 localhost:8081/data/aircraft.json | jq -r .messages)"
+sleep 10
+second="$(in_app curl -s -m 5 localhost:8081/data/aircraft.json | jq -r .messages)"
+check "messages are coming in (${first} -> ${second} in 10 seconds)" '[[ "${second}" -gt "${first}" ]]'
+status="$(in_app curl -s -m 5 localhost:8081/status.json)"
+check "piaware is connected to FlightAware" '[[ "$(jq -r .piaware.status <<<"${status}")" == "green" ]]'
+check "the radio is green" '[[ "$(jq -r .radio.status <<<"${status}")" == "green" ]]'
+echo "  info  MLAT: $(jq -r '.mlat.status + " - " + .mlat.message' <<<"${status}")"
+
+if [[ "${DENY}" == "1" ]]; then
+    echo "== what the decoder profile refuses (throw-away container)"
+    image="$(docker inspect -f '{{.Config.Image}}' "${APP}")"
+    # Each line: the answer the profile must give, a name, a command
+    result="$(docker run --rm --network none --security-opt "apparmor=${SLUG}//decoder" \
+        --entrypoint /bin/bash "${image}" -c '
+        try() {
+            if eval "$3" 2>/dev/null; then got=allowed; else got=denied; fi
+            if [[ "${got}" == "$1" ]]; then echo "  ok    $2: ${got}"; else echo "  FAIL  $2: ${got}, expected $1"; fi
+        }
+        try denied  "write in /run"                 "echo x > /run/x"
+        try denied  "write in /data"                "echo x > /data/x"
+        try denied  "write in /tmp"                 "echo x > /tmp/x"
+        try denied  "write in /usr/local/lib"       "echo x > /usr/local/lib/x"
+        try denied  "write /etc/piaware.conf"       "echo x >> /etc/piaware.conf"
+        try denied  "read /etc/piaware.conf"        "read -r l < /etc/piaware.conf"
+        try denied  "read /etc/shadow"              "read -r l < /etc/shadow"
+        try denied  "read /data/options.json"       "read -r l < /data/options.json"
+        try denied  "read the environment of pid 1" "read -r l < /proc/1/environ"
+        try denied  "run curl"                      "/usr/bin/curl --version"
+        try denied  "run cat"                       "/usr/bin/cat /etc/passwd"
+        try denied  "run piaware-config"            "/usr/bin/piaware-config -showall"
+        try allowed "read /etc/passwd"              "read -r l < /etc/passwd"
+        try allowed "write its JSON directory"      "mkdir -p /tmp/dump1090-fa && echo x > /tmp/dump1090-fa/x"
+        ' 2>&1)"
+    echo "${result}"
+    grep -q "^  ok " <<<"${result}" || bad "the throw-away container gave no result"
+    ! grep -q "FAIL" <<<"${result}" || failed=1
+fi
+
+echo
+if [[ "${failed}" == "0" ]]; then
+    echo "device test passed"
+else
+    echo "device test FAILED"
+fi
+exit "${failed}"
