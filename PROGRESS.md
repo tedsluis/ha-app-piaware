@@ -349,8 +349,10 @@ trying existing integrations before building one.
   and installed on the Yellow: update in 14 s, options and feeder ID unchanged,
   no token in the service environment, only ports 30104 and 30005 open inside,
   `/status.json` without feeder key, piaware and radio green.
-- Open from the review: the AppArmor child profile for the decoder and the
-  other points listed at the end of D25.
+- 0.7.1: the decoder has its own AppArmor child profile (D25). Tested on the
+  Yellow with a temporary local copy first, then released and installed; the
+  decoder runs as `367a24ff_piaware//decoder (enforce)`.
+- Open from the review: the smaller points at the end of D25.
 - The custom integration "ADS-B Station" (mirkin-pixel/ha-adsb-station 1.6.3)
   reads `http://367a24ff-piaware:8081/data/aircraft.json` from Core and creates
   53 entities with plausible values. Its PiAware feeder entry (host

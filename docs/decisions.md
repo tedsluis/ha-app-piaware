@@ -289,14 +289,24 @@ A separate reviewer read the repository after phase 8 and reported 16 findings. 
 | Renovate's note gave the release steps in the wrong order | corrected to D21 |
 | The documentation said `/health` and the Watchdog detect "no data" | reworded: they detect a decoder that hangs or keeps crashing |
 
+Fixed in 0.7.1: **the decoder could undo its own confinement.** It runs as uid 0 without
+capabilities (D18), but it owned the service directories in `/run`, where the main
+profile allows writing and executing. The decoder now has a child profile, `decoder`,
+entered through `/usr/local/lib/piaware-app/run-decoder`. The change of profile has to
+happen at that script and not at `dump1090-fa` itself: `setpriv` sets no-new-privileges,
+and after that the kernel refuses a change of profile. The Supervisor only renames the
+profile on the line that starts with `profile` in column 0, so the nested profile keeps
+its name. The file list comes from an `strace` of the decoder.
+
+Shown on the Yellow, first with a temporary local copy of the app so that the installed
+app stayed available: the decoder runs as `<slug>//decoder (enforce)`, receives, writes
+its JSON, restarts cleanly and MLAT synchronises. In a container started inside the
+child profile, writing to `/run`, `/data`, `/tmp` and `/etc/piaware.conf`, reading
+`/etc/piaware.conf`, `/data` and `/proc/1/environ`, and running `curl`, `cat` or
+`piaware-config` are all denied; the same commands are allowed in the main profile.
+
 Open, in this order of importance:
 
-- **The decoder can undo its own confinement.** It runs as uid 0 without capabilities
-  (D18), but it owns the service directories in `/run`, and the AppArmor profile allows
-  writing and executing there. Code execution in the decoder could rewrite the `run`
-  script of another service. The fix is a child profile for `/usr/bin/dump1090-fa`. Not
-  done in 0.7.0: a profile can only be tried on the device, the Supervisor loads it only
-  on install or update, and a mistake stops the app (as happened with 0.4.0).
 - The amd64 build clones FlightAware's source by tag, not by commit.
 - Pull request builds run with the permissions that only publishing needs.
 - No test covers the RTL-SDR branch of the decoder script, the five-failure stop, the
