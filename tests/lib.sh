@@ -21,6 +21,9 @@ OTHER_FEEDER_ID="9f8e7d6c-aaaa-4bbb-8ccc-ddddeeeeffff"
 TEST_LAT="12.3456"
 TEST_LON="-65.4321"
 
+# Extra arguments for the engine in start_app, for example a mount
+EXTRA_RUN_ARGS=()
+
 cleanup() {
     "${ENGINE}" rm -f "${APP}" "${MOCK}" >/dev/null 2>&1 || true
     "${ENGINE}" network rm -f "${NETWORK}" >/dev/null 2>&1 || true
@@ -106,7 +109,7 @@ start_app() {
         --network "${NETWORK}:ip=${APP_IP}" \
         -e SUPERVISOR_TOKEN=test-token \
         --cap-drop AUDIT_WRITE --cap-drop MKNOD --cap-drop NET_RAW --cap-drop SETFCAP \
-        --tmpfs /tmp -v "${DATA}:/data:z" "${IMAGE}" >/dev/null
+        --tmpfs /tmp -v "${DATA}:/data:z" "${EXTRA_RUN_ARGS[@]}" "${IMAGE}" >/dev/null
 }
 
 # http_code <from-ip> <url> [curl options]: status code seen by a client on the network

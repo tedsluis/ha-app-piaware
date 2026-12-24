@@ -24,6 +24,15 @@ ARG DUMP1090_VERSION=11.1
 ARG TCLLAUNCHER_VERSION=1.10
 # renovate: datasource=github-tags depName=mutability/mlat-client
 ARG MLAT_CLIENT_VERSION=0.2.13
+# The commits behind those tags. A tag can be moved, a commit cannot: the build
+# stops when a checkout is not exactly this commit. Update them together with
+# the versions above (git ls-remote <repository> "refs/tags/v<version>^{}").
+ARG PIAWARE_BUILDER_COMMIT=27f17b2938322d2e695739aed0ae8b61bbc00f33
+ARG PIAWARE_COMMIT=8480286b449e88d8446bc56068ef80eb2d8c8c82
+ARG DUMP1090_COMMIT=0339a57b89cd6e61856cbb13ae342c31ae7be5ac
+ARG DUMP978_COMMIT=f40aa9a0d2d0a0067c0c628b44ba316f7049b8ce
+ARG TCLLAUNCHER_COMMIT=191986719758b51d75d2604d5c98193e27d4337d
+ARG MLAT_CLIENT_COMMIT=fe70767be859100176983b948140046b6ecdd34a
 
 WORKDIR /build
 
@@ -49,6 +58,7 @@ RUN \
     if [ "${TARGETARCH}" = "amd64" ]; then \
         git clone --quiet --depth 1 --branch "v${DUMP1090_VERSION}" \
             https://github.com/flightaware/dump1090.git dump1090 \
+        && [ "$(git -C dump1090 rev-parse HEAD)" = "${DUMP1090_COMMIT}" ] \
         && dump1090/prepare-build.sh trixie /build/package-dump1090 \
         && cd /build/package-dump1090 \
         && export DEB_BUILD_PROFILES="custom rtlsdr" \
@@ -65,10 +75,16 @@ RUN \
     if [ "${TARGETARCH}" = "amd64" ]; then \
         git clone --quiet --depth 1 --branch "v${PIAWARE_VERSION}" \
             https://github.com/flightaware/piaware_builder.git piaware_builder \
+        && [ "$(git -C piaware_builder rev-parse HEAD)" = "${PIAWARE_BUILDER_COMMIT}" ] \
         && grep -q "piaware.git v${PIAWARE_VERSION} " piaware_builder/sensible-build.sh \
         && grep -q "tcllauncher.git v${TCLLAUNCHER_VERSION} " piaware_builder/sensible-build.sh \
         && grep -q "mlat-client.git v${MLAT_CLIENT_VERSION} " piaware_builder/sensible-build.sh \
         && piaware_builder/sensible-build.sh trixie /build/package-piaware \
+        && [ "$(git -C /build/package-piaware/piaware rev-parse HEAD)" = "${PIAWARE_COMMIT}" ] \
+        && [ "$(git -C /build/package-piaware/dump1090 rev-parse HEAD)" = "${DUMP1090_COMMIT}" ] \
+        && [ "$(git -C /build/package-piaware/dump978 rev-parse HEAD)" = "${DUMP978_COMMIT}" ] \
+        && [ "$(git -C /build/package-piaware/tcllauncher rev-parse HEAD)" = "${TCLLAUNCHER_COMMIT}" ] \
+        && [ "$(git -C /build/package-piaware/mlat-client rev-parse HEAD)" = "${MLAT_CLIENT_COMMIT}" ] \
         && cd /build/package-piaware \
         && apt-get update \
         && apt-get build-dep -y --no-install-recommends . \

@@ -27,6 +27,9 @@ case_file ok optional-null '{"feeder_id":null,"latitude":null,"longitude":null,"
 case_file ok optional-empty '{"feeder_id":"","device_serial":"","external_host":""}'
 case_file ok everything "{\"feeder_id\":\"${TEST_FEEDER_ID}\",\"latitude\":52.1,\"longitude\":4.3,\"receiver_type\":\"rtlsdr\",\"device_serial\":\"00000001\",\"gain\":\"40.2\",\"ppm\":-3,\"allow_mlat\":false,\"mlat_results\":false,\"json_location_accuracy\":2,\"log_level\":\"debug\"}"
 case_file ok external '{"receiver_type":"external","external_host":"radio.example.org","external_port":30005}'
+case_file ok external-ipv6 '{"receiver_type":"external","external_host":"2001:db8::1"}'
+case_file bad external-host-with-port '{"receiver_type":"external","external_host":"192.0.2.1:30005"}' "'external_host'"
+case_file bad external-host-colon '{"receiver_type":"external","external_host":"radio.example.org:1"}' "'external_host'"
 case_file ok external-default-port '{"receiver_type":"external","external_host":"192.0.2.1"}'
 case_file ok gain-max '{"gain":"max"}'
 case_file ok extreme-position '{"latitude":-90,"longitude":180}'

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.2
+
+- `external_host` accepts an IPv6 address; a value with a port in it is refused
+  with a clear message instead of failing every 30 seconds.
+- The amd64 image is built from fixed commits of the FlightAware sources.
+- More tests; pull request builds no longer hold a token that can publish.
+
 ## 0.7.1
 
 - The decoder runs in an AppArmor profile of its own: it can reach the USB

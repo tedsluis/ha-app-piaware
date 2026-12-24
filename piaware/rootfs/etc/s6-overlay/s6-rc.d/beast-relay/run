@@ -24,9 +24,15 @@ fi
 # Opened by this root shell, so it must not be in a directory others can write to
 readonly ERROR_FILE=/run/piaware-app/beast-relay.err
 
+# An IPv6 address needs brackets and its own address type in socat
+source_address="TCP:${host}:${port}"
+if [[ "${host}" == *:* ]]; then
+    source_address="TCP6:[${host}]:${port}"
+fi
+
 bashio::log.info "Relaying Beast data from ${host}:${port}"
 while true; do
-    if s6-setuidgid nobody socat -u "TCP:${host}:${port},connect-timeout=10,keepalive" \
+    if s6-setuidgid nobody socat -u "${source_address},connect-timeout=10,keepalive" \
         "TCP:127.0.0.1:${BEAST_INPUT_PORT}" 2>"${ERROR_FILE}"; then
         bashio::log.warning "Connection to ${host}:${port} closed, reconnecting in 30 seconds"
     else

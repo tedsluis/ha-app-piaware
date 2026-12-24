@@ -54,7 +54,7 @@
       "description": "Anything in the image needs a version bump and a changelog entry, which Renovate cannot write",
       "matchFileNames": ["piaware/**"],
       "prBodyNotes": [
-        "Before merging, bump `version` in `piaware/config.yaml`, add a matching entry to `piaware/CHANGELOG.md` and update the versions named in `piaware/DOCS.md`. Then push the tag `v<version>` on the last commit of this branch, wait for the workflow Build to publish the image, and only then merge without squash (decision D21)."
+        "Before merging, bump `version` in `piaware/config.yaml`, add a matching entry to `piaware/CHANGELOG.md` and update the versions named in `piaware/DOCS.md`. For a FlightAware update, also set the `*_COMMIT` arguments in the Dockerfile to the commits of the new tags; the amd64 build fails until they match. Then push the tag `v<version>` on the last commit of this branch, wait for the workflow Build to publish the image, and only then merge without squash (decision D21)."
       ]
     }
   ]

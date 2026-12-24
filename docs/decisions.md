@@ -305,11 +305,18 @@ child profile, writing to `/run`, `/data`, `/tmp` and `/etc/piaware.conf`, readi
 `/etc/piaware.conf`, `/data` and `/proc/1/environ`, and running `curl`, `cat` or
 `piaware-config` are all denied; the same commands are allowed in the main profile.
 
-Open, in this order of importance:
+Fixed in 0.7.2, the remaining points:
 
-- The amd64 build clones FlightAware's source by tag, not by commit.
-- Pull request builds run with the permissions that only publishing needs.
-- No test covers the RTL-SDR branch of the decoder script, the five-failure stop, the
-  position order or the real log lines of piaware passing the filter.
-- An IPv6 address as `external_host` passes validation but does not work.
+- The amd64 build checks every FlightAware checkout against a commit (`*_COMMIT` in the
+  Dockerfile), including the five repositories that `sensible-build.sh` clones. A moved
+  tag now stops the build. The commits have to be updated by hand with a new piaware.
+- `Build` has two build jobs: one for pull requests and `main` with a read-only token,
+  one for tags that may push and sign.
+- `tests/services.sh`: the RTL-SDR branch without a stick (five attempts, stop with an
+  error), the order of the position sources, a hostile `location.env`,
+  `json_location_accuracy: 0`, and the log lines of piaware through the filter of the
+  real service, with a stand-in for piaware. With the filter replaced by `cat` the full
+  ID shows up in the log, so this test can fail.
+- An IPv6 address as `external_host` works; `host:port` in that field is refused.
 
+Not covered by a test, because it needs the device: the AppArmor profiles and the stick.

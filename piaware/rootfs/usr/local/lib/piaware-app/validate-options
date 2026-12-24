@@ -30,7 +30,12 @@ case "${receiver_type}" in
         port="$(option external_port 30005)"
         if [[ -z "${host}" ]]; then
             problem "'external_host' is empty, but 'receiver_type' is 'external'"
-        elif [[ ! "${host}" =~ ^[A-Za-z0-9._:-]+$ ]]; then
+        elif [[ "${host}" == *:* ]]; then
+            # Only an IPv6 address may contain a colon; a port goes in external_port
+            if [[ ! "${host}" =~ ^[0-9A-Fa-f:]+(%[A-Za-z0-9._-]+)?$ || "${host}" != *:*:* ]]; then
+                problem "'external_host' is not a host name or address (the port goes in 'external_port')"
+            fi
+        elif [[ ! "${host}" =~ ^[A-Za-z0-9._-]+$ ]]; then
             problem "'external_host' is not a host name or address"
         fi
         if ! is_integer "${port}" || ! in_range "${port}" 1 65535; then
