@@ -49,15 +49,14 @@ case "${receiver_type}" in
             *) args+=(--gain "${gain}") ;;
         esac
         bashio::log.info "Starting dump1090-fa with the RTL-SDR stick"
-        # The USB device nodes belong to root, so the decoder keeps uid 0, but it
-        # gives up every capability and cannot gain new privileges
-        exec setpriv --bounding-set -all --inh-caps -all --no-new-privs \
-            /usr/bin/dump1090-fa "${args[@]}" 2>&1
+        # run-decoder drops the capabilities and enters the decoder's own
+        # AppArmor profile
+        exec /usr/local/lib/piaware-app/run-decoder rtlsdr "${args[@]}" 2>&1
         ;;
     external)
         args+=(--device-type none)
         chown dump1090 "${JSON_DIR}"
         bashio::log.info "Starting dump1090-fa without a receiver (external Beast source)"
-        exec s6-setuidgid dump1090 /usr/bin/dump1090-fa "${args[@]}" 2>&1
+        exec /usr/local/lib/piaware-app/run-decoder external "${args[@]}" 2>&1
         ;;
 esac

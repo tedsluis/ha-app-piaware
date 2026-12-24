@@ -1,0 +1,28 @@
+#!/bin/bash
+# run-decoder <rtlsdr|external> <dump1090-fa arguments...>
+#
+# Starts the decoder. This file is the entry to the AppArmor child profile
+# "decoder" (see apparmor.txt): from here on the process can only reach the USB
+# stick, its JSON directory and the network. The change of profile has to
+# happen here, before setpriv sets no-new-privileges, because after that the
+# kernel refuses to change profile.
+set -euo pipefail
+
+mode="${1:?mode missing}"
+shift
+
+case "${mode}" in
+    rtlsdr)
+        # The USB device nodes belong to root, so the decoder keeps uid 0, but it
+        # gives up every capability and cannot gain new privileges
+        exec /usr/bin/setpriv --bounding-set -all --inh-caps -all --no-new-privs \
+            /usr/bin/dump1090-fa "$@"
+        ;;
+    external)
+        exec /command/s6-setuidgid dump1090 /usr/bin/dump1090-fa "$@"
+        ;;
+    *)
+        echo "run-decoder: unknown mode '${mode}'" >&2
+        exit 64
+        ;;
+esac

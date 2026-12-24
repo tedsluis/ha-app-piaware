@@ -73,4 +73,70 @@ profile piaware flags=(attach_disconnected,mediate_deleted) {
   owner @{PROC}/@{pid}/fd/* rw,
   owner @{PROC}/@{pid}/task/@{tid}/comm rw,
   owner @{PROC}/@{pid}/comm rw,
+
+  # The decoder parses radio and network input and, with a stick, runs as uid 0.
+  # It gets a profile of its own: nothing in /run, /data or /etc/piaware.conf.
+  /usr/local/lib/piaware-app/run-decoder cx -> decoder,
+
+  profile decoder flags=(attach_disconnected,mediate_deleted) {
+    #include <abstractions/base>
+
+    # Only until run-decoder has dropped them (setpriv) or changed user
+    capability setgid,
+    capability setpcap,
+    capability setuid,
+
+    # The Beast, SBS and raw ports; libusb listens for hot-plug events
+    network inet stream,
+    network inet dgram,
+    network inet6 stream,
+    network inet6 dgram,
+    network netlink raw,
+
+    # s6 stops the decoder with a signal
+    signal (receive),
+
+    / r,
+    /usr/local/lib/piaware-app/run-decoder r,
+    /{usr/,}bin/bash mrix,
+    /{usr/,}bin/setpriv mrix,
+    /{usr/,}bin/dump1090-fa mrix,
+    /{usr/,}bin/s6-* mrix,
+    /command/{,**} mrix,
+    /package/admin/{,**} mrix,
+    /{usr/,}lib/{,**} mr,
+
+    /etc/ld.so.cache r,
+    /etc/ld.so.conf r,
+    /etc/ld.so.conf.d/{,**} r,
+    /etc/passwd r,
+    /etc/group r,
+    /etc/nsswitch.conf r,
+    /etc/localtime r,
+    /etc/udev/{,**} r,
+    /usr/share/zoneinfo/{,**} r,
+    /usr/share/dump1090-fa/{,**} r,
+
+    # The JSON for the web server
+    /tmp/dump1090-fa/{,**} rw,
+
+    # The RTL-SDR stick, found through sysfs and the udev database of the host
+    /dev/ r,
+    /dev/bus/ r,
+    /dev/bus/usb/{,**} rw,
+    /sys/bus/{,**} r,
+    /sys/class/{,**} r,
+    /sys/devices/{,**} r,
+    /run/udev/{,**} r,
+
+    /dev/null rw,
+    /dev/urandom r,
+    /dev/tty rw,
+
+    @{PROC}/@{pid}/{,**} r,
+    owner @{PROC}/@{pid}/fd/* rw,
+    @{PROC}/sys/kernel/{,**} r,
+    @{PROC}/cpuinfo r,
+    @{PROC}/meminfo r,
+  }
 }

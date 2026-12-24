@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- The decoder runs in an AppArmor profile of its own: it can reach the USB
+  stick, its JSON directory and the network, and nothing else in the app.
+
 ## 0.7.0
 
 Hardening after an independent review. No option changes.
