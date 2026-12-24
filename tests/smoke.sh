@@ -47,12 +47,14 @@ step "the log filter hides feeder IDs and positions"
 out="$(in_image "printf '%s\n' 'my feeder ID is ${TEST_FEEDER_ID}' \
     'logged in to FlightAware as user guest' \
     'Starting multilateration client: fa-mlat-client --udp-transport 192.0.2.7:8036:123456789' \
+    'mlat-client(308): Using UDP transport to 192.0.2.7 port 8036' \
     'Starting faup1090: /usr/lib/piaware/helpers/faup1090 --stdout --lat ${TEST_LAT} --lon ${TEST_LON}' \
     'gpsd reported location: ${TEST_LAT}, ${TEST_LON}, 7m' \
     'an ordinary line' | /usr/local/lib/piaware-app/log-filter")"
 [[ "${out}" == *"my feeder ID is 0a1b2c3d-... (hidden)"* ]] || fail "feeder ID not masked: ${out}"
 [[ "${out}" == *"/data/piaware/feeder_id"* ]] || fail "no hint where to find the feeder ID"
-[[ "${out}" == *"--udp-transport (hidden)"* && "${out}" != *"192.0.2.7"* ]] \
+[[ "${out}" == *"--udp-transport (hidden)"* && "${out}" == *"Using UDP transport to (hidden)"* \
+    && "${out}" != *"192.0.2.7"* ]] \
     || fail "MLAT server address or key not masked: ${out}"
 out2="$(in_image "printf '%s\n' 'logged in to FlightAware as user someone' | /usr/local/lib/piaware-app/log-filter")"
 [[ "${out2}" != *"not claimed"* ]] || fail "claim hint printed for a claimed feeder"

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- The log no longer shows the address of the MLAT server in the line about the
+  UDP transport.
+
 ## 0.6.0
 
 - First version published as an image on GHCR: installing from the repository
