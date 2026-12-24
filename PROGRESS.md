@@ -15,8 +15,8 @@ Stop at the end of every phase and wait for the owner's approval.
 | 4 Install on Home Assistant, test with the stick | done 2026-12-23, approved |
 | 5 Hardening | done 2026-12-23, approved |
 | 6 Contract and fixtures | done 2026-12-24, approved |
-| 7 CI, releases, upgrade path | done 2026-12-24, waiting for approval |
-| 8 Documentation and handover | not started |
+| 7 CI, releases, upgrade path | done 2026-12-24, approved |
+| 8 Documentation and handover | done 2026-12-24, waiting for approval |
 
 ## Phase 0
 
@@ -320,6 +320,24 @@ Left on the Yellow, to remove only after approval: the local app
 `local_piaware` 0.5.0 (stopped, manual start, Watchdog off) with its data and
 the folder `/addons/piaware`; the images `local/aarch64-addon-piaware:0.5.0`
 and `:0.4.1`; the test backup `892b13e1`.
+
+## Phase 8
+
+Approved 2026-12-24. Renovate was activated by the owner (Dependency Dashboard
+is issue 2; first pull request: tcllauncher 1.11, which must not be merged on
+its own, see `renovate.json`).
+
+- `piaware/DOCS.md`: requirements, installation, claiming, position and MLAT,
+  every option, Watchdog, network, troubleshooting, known limitations,
+  removing, moving from a local install, licences and sources. Log messages
+  quoted in it were checked against the binaries in the image.
+- `README.md` and `piaware/README.md` rewritten.
+- `~/ha-mgmt/AGENTS.md` updated (app in the list, versions, what was cleaned
+  up, open points); handover report given to the owner.
+- No new app version: documentation is read from the repository.
+
+Not removed, waiting for the owner: the local app `local_piaware` with
+`/addons/piaware`, two local images, the test backup `892b13e1`.
 
 ## Notes for the next session
 

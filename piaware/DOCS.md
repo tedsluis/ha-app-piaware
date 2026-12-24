@@ -3,50 +3,118 @@
 Receives ADS-B on 1090 MHz with an RTL-SDR stick (dump1090-fa 11.1), sends the
 data to FlightAware (piaware 11.1) and shows the SkyAware map in the sidebar.
 
-**Status: experimental.** Tested on a Home Assistant Yellow with an RTL-SDR
-stick. Full installation and troubleshooting instructions follow in a later
-version.
+**Status: experimental.** Tested on a Home Assistant Yellow (aarch64) with one
+RTL-SDR stick. The amd64 image passes the same automated tests, but has not
+been used with a stick.
+
+## What you need
+
+- Home Assistant OS or Supervised, on `aarch64` or `amd64`.
+- An RTL-SDR stick (RTL2832U) with a 1090 MHz antenna, in a USB port of the
+  machine that runs Home Assistant. A powered hub or a short extension lead
+  helps against interference and power dips.
+- A free FlightAware account, if you want to feed FlightAware. Without an
+  account the app still works as a local receiver with a map.
+- An internet connection that allows outgoing connections; nothing has to be
+  opened on your router.
+
+## Installation
+
+1. Go to **Settings > Apps > App store**, open the menu at the top right,
+   choose **Repositories** and add
+   `https://github.com/tedsluis/ha-app-piaware`.
+2. Open **PiAware** in the store and choose **Install**. The image is
+   downloaded; nothing is built on your machine.
+3. Plug in the stick. If you have more than one RTL-SDR stick, fill in
+   `device_serial` on the **Configuration** tab (see below).
+4. Start the app. Switch on **Start on boot** and **Watchdog** on the Info
+   tab.
+5. Open the **Log** tab. A good start shows, in this order:
+   - `Starting dump1090-fa with the RTL-SDR stick`
+   - `rtlsdr: using device #0: ...` and often `Detached kernel driver`
+   - `logged in to FlightAware as user guest` (or your user name)
+6. Open **SkyAware** in the sidebar. Aircraft appear within a minute when
+   there is traffic in range.
+
+## Claiming the feeder at FlightAware
+
+A new installation gets a new feeder ID from FlightAware and logs in as
+`guest`. Claiming links that ID to your account.
+
+1. Log in at flightaware.com in the browser, on the same network as Home
+   Assistant.
+2. Open SkyAware in the sidebar and use the button **Claim this feeder on
+   FlightAware**, or go to `https://flightaware.com/adsb/piaware/claim`.
+   FlightAware finds the receiver by the public address of your connection.
+3. Restart the app. The log now shows
+   `logged in to FlightAware as user <your name>` and the address of your
+   statistics page.
+
+After claiming, the full feeder ID is on your FlightAware statistics page
+(My ADS-B, site information). Keep it somewhere safe: with it you can move the
+receiver to another installation without losing its history. Treat it like a
+password; anyone who has it can feed under your name.
+
+The app keeps the feeder ID in its own data. It survives restarts, updates and
+a restore from a backup. The log only ever shows the first eight characters.
+
+To use an existing feeder ID (from a Raspberry Pi with PiAware, or from an
+earlier installation of this app), fill it in as `feeder_id` before the first
+start.
+
+## Position and MLAT
+
+There are two positions, and they are independent:
+
+- **For the map and the distances** the app uses `latitude` and `longitude`
+  from the options. When they are empty it takes the location of Home
+  Assistant, and after that the location you set at FlightAware.
+- **For multilateration (MLAT)** FlightAware uses the position and the antenna
+  height that you set on flightaware.com: My ADS-B, the gear icon of your
+  site, **Location** and **Height**. Be precise, to within about ten metres,
+  and switch MLAT on there. The app cannot set this for you.
+
+After a change at FlightAware, restart the app. In SkyAware the MLAT indicator
+turns amber while the receiver synchronises with others and green once it
+does. That takes a few minutes and needs enough aircraft in view that other
+receivers see as well; at quiet hours it can stay amber.
+
+`json_location_accuracy` decides how precise the receiver position is in the
+JSON that the app serves: `0` none, `1` rounded (the default), `2` exact.
 
 ## Options
 
 | Option | Default | Meaning |
 |---|---|---|
 | `feeder_id` | empty | An existing FlightAware feeder ID. Empty: the ID stored by this app, or a new one |
-| `latitude`, `longitude` | empty | Position of the receiver for the map and distances. Empty: the location of Home Assistant |
+| `latitude`, `longitude` | empty | Position of the receiver for the map and distances, both or neither. Empty: the location of Home Assistant |
 | `receiver_type` | `rtlsdr` | `rtlsdr` for an RTL-SDR stick, `external` for a Beast source on the network |
 | `external_host`, `external_port` | empty, `30005` | Only for `external`: where the Beast data comes from |
-| `device_serial` | empty | Serial number of the stick; empty means the first stick |
-| `gain` | `autogain` | `autogain` (adaptive), `max` or a number in dB |
-| `ppm` | `0` | Frequency correction of the stick |
-| `allow_mlat` | on | Take part in multilateration (MLAT) |
+| `device_serial` | empty | Serial number of the stick; empty means the first stick found |
+| `gain` | `autogain` | `autogain` (adapts to the signal), `max`, or a number in dB such as `40.2` |
+| `ppm` | `0` | Frequency correction of the stick, -200 to 200 |
+| `allow_mlat` | on | Take part in multilateration |
 | `mlat_results` | on | Show MLAT results on the map |
-| `json_location_accuracy` | `1` | How precise the receiver position is in the JSON: 0 none, 1 approximate, 2 exact |
+| `json_location_accuracy` | `1` | Precision of the receiver position in the JSON: 0, 1 or 2 |
 | `log_level` | `info` | How much the app writes to its log |
 
-The app checks the options when it starts. If one is wrong, it writes what is
-wrong to the log and stops.
+The app checks the options when it starts. If one is wrong, the log names the
+option and what is wrong with it, and the app stops.
 
-## Position and MLAT
-
-`latitude` and `longitude` are only used locally, for the map and for distances.
-MLAT uses the position and antenna height that you set on the FlightAware
-website (My ADS-B). The two are independent.
-
-## Feeder ID
-
-The feeder ID identifies this receiver at FlightAware. The app keeps it in its
-own data, so it survives updates, rebuilds and restores from a backup. The log
-only shows the first eight characters.
+`device_serial`: the serial number is in the log line
+`rtlsdr: using device #0: ... SN <serial>`. Fill it in when another app uses a
+second stick, so that each app always gets its own.
 
 ## Watchdog
 
-Switch on **Watchdog** on the Info tab of the app. Home Assistant then restarts
-the app when the decoder stops producing data for more than a minute.
+Switch on **Watchdog** on the Info tab. Home Assistant then restarts the app
+when the decoder has produced no data for about two minutes, and when the app
+stops because the stick cannot be opened.
 
 ## Network
 
-No ports are open on the host by default. The map is available in the sidebar.
-On the Network section of the Configuration tab you can open:
+No ports are open on the host by default. The map is in the sidebar. On the
+**Configuration** tab, under Network, you can open:
 
 | Port | Use |
 |---|---|
@@ -55,21 +123,118 @@ On the Network section of the Configuration tab you can open:
 | 30105 | Beast output of the MLAT results |
 | 30003 | BaseStation (SBS) output |
 
+Anyone on your network can read an opened port. Other apps and Home Assistant
+itself reach port 8081 without opening it, at `http://<hostname>:8081`; the
+host name is on the Info tab. `/health` answers 200 while the decoder works
+and 503 when it does not.
+
+## Troubleshooting
+
+**The stick is not found.** The log shows
+`rtlsdr: no supported devices found.` or
+`rtlsdr: no device matching '...' found.`, then
+`dump1090-fa exited with code ...`, and after five attempts the app stops.
+Try another USB port or a powered hub, and check `device_serial`: with a wrong
+serial number the stick is not found either.
+
+**The stick is in use.** The log shows `usb_claim_interface error -6` or
+`rtlsdr: error opening the RTLSDR device`. Another app has the stick open; two
+programs cannot share one stick. Stop the other app, or give each app its own
+stick with `device_serial`.
+
+**The kernel driver.** `Detached kernel driver` in the log is normal: the
+operating system loads a TV driver for the stick, and the decoder takes the
+stick over. Nothing has to be blacklisted. When the app stops, the driver takes
+the stick back.
+
+**No aircraft.** Check the antenna and its cable first. The log line
+`rtlsdr: tuner gain set to ...` shows that the stick works. Indoors and without
+a view of the sky the range is small. Try `gain: max` if `autogain` settles
+very low.
+
+**No MLAT.** The indicator is red or stays amber: check that MLAT is on at
+FlightAware and that position and height are set there, that `allow_mlat` is
+on, and that the feeder is claimed. Amber at quiet hours is normal.
+
+**No connection with FlightAware.** The FlightAware indicator in SkyAware is
+red, or the log repeats `Connection to adept server at ... failed`. piaware
+needs outgoing TCP port 1200 to `piaware.flightaware.com`, and DNS for that
+name. Check a firewall and a DNS filter such as Pi-hole or AdGuard.
+
+**The map has no background.** The map tiles come from the internet
+(OpenStreetMap and others), straight to your browser. A DNS filter or browser
+extension that blocks them leaves an empty map with aircraft on it.
+
+**After an update the app does not start.** Read the log and start the app
+once more. If it keeps failing, restore the backup that Home Assistant offered
+to make before the update.
+
+## Known limitations
+
+- 1090 MHz only: no UAT (978 MHz), no second stick, no bias tee switch.
+- piaware cannot update or restart itself here; updates come as a new version
+  of the app.
+- A changed position at FlightAware is picked up at the next start of the app.
+- The receiver position is only as private as `json_location_accuracy` and the
+  ports you open: on port 8081 everyone on your network can read it.
+- The app asks Home Assistant for its location once at each start. For that it
+  has access to the Home Assistant API; it makes no other call.
+- The map needs internet for its background.
+
+## Removing
+
+1. If you want to keep the receiver's history at FlightAware, note the feeder
+   ID first (see above). Uninstalling removes the data of the app, including
+   the feeder ID. A backup of the app keeps it too.
+2. Stop the app and choose **Uninstall**.
+3. Optionally remove the repository from the store, and the site from your
+   FlightAware account.
+
+Nothing was changed on the host: the stick works again for other uses as soon
+as the app stops.
+
 ## Moving from a local install to the repository
 
 The app in the folder `/addons` and the app from the GitHub repository are two
 different apps for Home Assistant, each with its own data. Only one of them can
 use the stick. The feeder ID moves with the option `feeder_id`:
 
-1. Look up the feeder ID: on flightaware.com under My ADS-B, in the site
-   information of your receiver. The log of the app shows the first eight
-   characters, to compare.
+1. Look up the feeder ID on your FlightAware statistics page. The log of the
+   app shows the first eight characters, to compare.
 2. Make a backup and stop the local app. Switch off **Start on boot** for it.
-3. Add `https://github.com/tedsluis/ha-app-piaware` under Settings, Apps,
-   App store, Repositories, and install PiAware from that repository.
+3. Add the repository and install PiAware from it, as described above.
 4. Copy the options from the local app and fill in `feeder_id`.
 5. Start the new app. The log must show the same first eight characters, and
    your FlightAware page must show the receiver as online again.
 6. Switch on **Watchdog** and uninstall the local app.
 
 The internal host name changes from `local-piaware` to `367a24ff-piaware`.
+
+## Licences and sources
+
+The app itself (this repository) is under the MIT licence. The image contains
+software of others, unchanged except where noted:
+
+| Software | Licence | Source |
+|---|---|---|
+| piaware 11.1 | BSD-3-Clause | <https://github.com/flightaware/piaware> |
+| dump1090-fa 11.1 with SkyAware | GPL-2.0-or-later, parts BSD-3-Clause | <https://github.com/flightaware/dump1090> |
+| mlat-client 0.2.13 (in piaware) | GPL-3.0-or-later | <https://github.com/mutability/mlat-client> |
+| tcllauncher 1.10 (in piaware) | BSD-3-Clause | <https://github.com/flightaware/tcllauncher> |
+| rtl-sdr and librtlsdr | GPL-2.0-or-later | Debian package `rtl-sdr` |
+| lighttpd | BSD-3-Clause | Debian package `lighttpd` |
+| socat | GPL-2.0 | Debian package `socat` |
+| Base image with s6-overlay and bashio | Apache-2.0, ISC | <https://github.com/home-assistant/docker-base> |
+| Debian 13 (trixie) | various | <https://www.debian.org> |
+
+The licence texts are in the image under `/usr/share/doc/<package>/copyright`.
+
+On aarch64 the FlightAware packages come from FlightAware's own package
+repository; on amd64 they are built from the same source tags by
+`piaware_builder`. The build makes two changes to SkyAware: `status.json` is
+requested with a relative address, and the page sends a referrer to the map
+tile servers. Both are in the `Dockerfile` in this repository, which is the
+complete recipe for the image.
+
+FlightAware, PiAware and SkyAware are names of FlightAware; this app is not
+made or supported by FlightAware. Feeding is subject to FlightAware's terms.
