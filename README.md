@@ -4,7 +4,13 @@ A Home Assistant app (formerly "add-on") that runs dump1090-fa and piaware in
 one container: it reads an RTL-SDR stick on 1090 MHz, feeds FlightAware and
 serves the SkyAware map and the local JSON.
 
-**Status: under construction.** See [PROGRESS.md](PROGRESS.md).
+**Status: experimental.** See [PROGRESS.md](PROGRESS.md).
+
+## Installation
+
+Add `https://github.com/tedsluis/ha-app-piaware` as a repository in the Home
+Assistant app store and install **PiAware**. Images for `aarch64` and `amd64`
+are published on GHCR. See [piaware/DOCS.md](piaware/DOCS.md).
 
 ## Development
 
@@ -16,3 +22,5 @@ serves the SkyAware map and the local JSON.
   Building `arm64` on an x86 machine needs `qemu-user-static`.
 
 Design decisions are in [docs/decisions.md](docs/decisions.md).
+Versioning and the release procedure are in decision D21: bump `version` and the
+changelog, push the tag `v<version>`, wait for the workflow `Build`, push `main`.

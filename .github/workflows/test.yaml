@@ -1,0 +1,56 @@
+---
+# Builds the image with podman on a runner of each architecture and runs the
+# same tests as on a workstation: options, smoke and persistence.
+name: Test
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-24.04
+          - arch: arm64
+            os: ubuntu-24.04-arm
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image and run the tests
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          podman --version
+          if ! tests/build.sh "${ARCH}" > test.log 2>&1; then
+            tail -n 60 test.log
+            # The end of the log as an annotation, readable without opening the run
+            message="$(tail -n 25 test.log | cut -c1-300)"
+            message="${message//'%'/'%25'}"
+            message="${message//$'\r'/'%0D'}"
+            message="${message//$'\n'/'%0A'}"
+            echo "::error title=Tests failed on ${ARCH}::${message}"
+            exit 1
+          fi
+          grep -E '^(==>|ok|OK|PASS)' test.log || true

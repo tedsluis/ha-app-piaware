@@ -206,4 +206,67 @@ of the Home Assistant page, not the ingress path with its token.
   signs and ICAO addresses are replaced too, because together with the time they show the
   region of the receiver.
 
-## D21. Versioning — to be written in phase 7
+## D21. Versioning, releases and upgrades — decided (phase 7)
+
+**Version numbers.** Semantic versioning of the app, independent of the piaware version
+(the changelog names the bundled versions). While `stage: experimental` the major is 0.
+
+| Part | When |
+|---|---|
+| major | A breaking change, see below |
+| minor | New option, new field or endpoint, new piaware or dump1090-fa release |
+| patch | Fixes, new base image, documentation |
+
+**Breaking change.** Anything after which an installation that worked needs action from
+the owner or from the integration: an option removed or renamed without migration, a
+default that changes what is sent to FlightAware or what is open on the network, another
+port number, a higher `contract_version`, a change of the data in `/data` that an older
+version cannot read. Every such version is listed in `breaking_versions` in `config.yaml`.
+Verified in the Supervisor source (`apps/app.py`, `auto_update_available`): the Supervisor
+then refuses to cross that version with an automatic update; a manual update stays
+possible. The changelog entry of a breaking version starts with what the owner has to do.
+
+**Option schema.** Verified in the Supervisor source (`apps/options.py`, `apps/app.py`):
+the stored options of the user are merged over the defaults in `options`, an unknown key
+is dropped with a warning, and a missing key fails unless its type ends in `?`.
+So:
+
+- A new option is optional (`?`) or gets a default in `options`. Existing installations
+  then start without a visit to the configuration page.
+- An option is never removed or renamed in a minor version. For a rename the old key
+  stays in the schema as optional, the start-up script reads it when the new key is
+  empty and writes a warning to the log; the old key goes in the next major version.
+- The range of an option is never narrowed in a minor version.
+- The start-up script validates again (D14) and names the option that is wrong.
+
+**Data in `/data`.** `/data/piaware/feeder_id` keeps its place and format. A change of
+layout is migrated by the start-up script, idempotent, and counts as breaking when an
+older version cannot read the result. Going back to an older version is done by restoring
+the backup that the Supervisor makes before an update.
+
+**Releases.** The image is published by the workflow `Build` when the tag `v<version>`
+is pushed; the tag must equal `version` in `config.yaml` and the changelog must have an
+entry, otherwise the workflow stops. An existing image tag is never overwritten
+(`skip-existing`). The workflow then creates the GitHub release with the changelog entry
+as notes. A tag instead of a release made by hand, because a release made with the
+workflow token does not start other workflows, and a tag can be pushed with the SSH key.
+
+Order: push the tag first, wait for the workflow, then push `main`. The Supervisor reads
+the version from `main`; in this order it never sees a version without an image.
+With a pull request: tag the last commit of the branch, wait, then merge without squash.
+
+**Images.** `ghcr.io/tedsluis/app-piaware` is the multi-arch image the Supervisor pulls;
+`ghcr.io/tedsluis/aarch64-app-piaware` and `amd64-app-piaware` are the per-architecture
+images it points to. Tags: the version and `latest`. Signed with cosign (keyless, the
+identity is the workflow in this repository). The packages must be public; that is a
+setting on GitHub that only the owner can change.
+
+**Dependencies.** Renovate (`renovate.json`) proposes updates for the base image digest,
+piaware, dump1090-fa, tcllauncher, mlat-client, the GitHub Actions and the linter images.
+piaware and dump1090-fa are grouped: they must be the same version. Renovate cannot bump
+the app version or write the changelog; the pull request says so.
+
+**Local install and repository install.** The same app from the folder `/addons` and from
+GitHub are two apps for the Supervisor (`local_piaware` and `367a24ff_piaware`), each with
+its own `/data`. A backup of one cannot be restored as the other. The feeder ID moves with
+the option `feeder_id`; `DOCS.md` describes the steps.

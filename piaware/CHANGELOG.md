@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- First version published as an image on GHCR: installing from the repository
+  no longer builds on the device.
+- No changes to the software in the image.
+
 ## 0.5.0
 
 - `/health` reports the app version and the version of the JSON contract.

@@ -8,6 +8,7 @@ ENGINE="${CONTAINER_ENGINE:-podman}"
 HADOLINT_IMAGE="docker.io/hadolint/hadolint:v2.17.0-debian"
 SHELLCHECK_IMAGE="docker.io/koalaman/shellcheck:v0.12.0"
 YAMLLINT_IMAGE="docker.io/cytopia/yamllint:1.26"
+ACTIONLINT_IMAGE="docker.io/rhysd/actionlint:1.7.12"
 APP_LINTER_REPO="https://github.com/frenck/action-addon-linter.git"
 APP_LINTER_COMMIT="479f4f053b96ed00a83ce2c7d8f858e22475aa98" # v2.21.3
 
@@ -35,6 +36,9 @@ run shellcheck "${ENGINE}" run --rm -v "${PWD}:/work:ro,z" -w /work \
 
 run yamllint "${ENGINE}" run --rm -v "${PWD}:/work:ro,z" -w /work \
     "${YAMLLINT_IMAGE}" -c .yamllint .
+
+run actionlint "${ENGINE}" run --rm -v "${PWD}:/work:ro,z" -w /work \
+    "${ACTIONLINT_IMAGE}" -color
 
 run fixtures tests/fixtures.sh
 

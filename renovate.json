@@ -1,4 +1,63 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"]
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+
+  "enabledManagers": ["custom.regex", "dockerfile", "github-actions"],
+
+  "semanticCommits": "disabled",
+  "labels": ["dependencies"],
+
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "FlightAware software in the Dockerfile: ARG lines below a '# renovate:' comment",
+      "managerFilePatterns": ["/^piaware/Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nARG \\S+_VERSION=(?<currentValue>\\S+)"
+      ],
+      "extractVersionTemplate": "^v(?<version>.+)$",
+      "versioningTemplate": "loose"
+    },
+    {
+      "customType": "regex",
+      "description": "Linter images in tests/lint.sh",
+      "managerFilePatterns": ["/^tests/lint\\.sh$/"],
+      "matchStrings": ["_IMAGE=\"(?<depName>[^:\"]+):(?<currentValue>[^\"@]+)\""],
+      "datasourceTemplate": "docker"
+    }
+  ],
+
+  "packageRules": [
+    {
+      "description": "GitHub Actions: once a week",
+      "matchManagers": ["github-actions"],
+      "addLabels": ["github_actions"],
+      "schedule": ["before 8am on monday"]
+    },
+    {
+      "description": "Leave runner labels alone",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["github-runner", "uses-with"],
+      "enabled": false
+    },
+    {
+      "description": "piaware and dump1090-fa are released together and must be the same version",
+      "matchPackageNames": ["flightaware/piaware_builder", "flightaware/dump1090"],
+      "groupName": "FlightAware piaware and dump1090-fa"
+    },
+    {
+      "description": "tcllauncher and mlat-client are fixed by piaware_builder; the build checks that",
+      "matchPackageNames": ["flightaware/tcllauncher", "mutability/mlat-client"],
+      "prBodyNotes": [
+        "The build fails unless `sensible-build.sh` of the pinned piaware_builder asks for exactly this version. Merge only together with a piaware update that needs it."
+      ]
+    },
+    {
+      "description": "Anything in the image needs a version bump and a changelog entry, which Renovate cannot write",
+      "matchFileNames": ["piaware/**"],
+      "prBodyNotes": [
+        "Before merging, bump `version` in `piaware/config.yaml` and add a matching entry to `piaware/CHANGELOG.md`. After merging, push the tag `v<version>` to publish."
+      ]
+    }
+  ]
 }

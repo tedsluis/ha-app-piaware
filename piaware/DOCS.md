@@ -3,8 +3,8 @@
 Receives ADS-B on 1090 MHz with an RTL-SDR stick (dump1090-fa 11.1), sends the
 data to FlightAware (piaware 11.1) and shows the SkyAware map in the sidebar.
 
-**Status: experimental.** This version has only been tested without hardware.
-Installation, claiming the feeder and troubleshooting are described in a later
+**Status: experimental.** Tested on a Home Assistant Yellow with an RTL-SDR
+stick. Full installation and troubleshooting instructions follow in a later
 version.
 
 ## Options
@@ -54,3 +54,22 @@ On the Network section of the Configuration tab you can open:
 | 30005 | Beast output of the decoder |
 | 30105 | Beast output of the MLAT results |
 | 30003 | BaseStation (SBS) output |
+
+## Moving from a local install to the repository
+
+The app in the folder `/addons` and the app from the GitHub repository are two
+different apps for Home Assistant, each with its own data. Only one of them can
+use the stick. The feeder ID moves with the option `feeder_id`:
+
+1. Look up the feeder ID: on flightaware.com under My ADS-B, in the site
+   information of your receiver. The log of the app shows the first eight
+   characters, to compare.
+2. Make a backup and stop the local app. Switch off **Start on boot** for it.
+3. Add `https://github.com/tedsluis/ha-app-piaware` under Settings, Apps,
+   App store, Repositories, and install PiAware from that repository.
+4. Copy the options from the local app and fill in `feeder_id`.
+5. Start the new app. The log must show the same first eight characters, and
+   your FlightAware page must show the receiver as online again.
+6. Switch on **Watchdog** and uninstall the local app.
+
+The internal host name changes from `local-piaware` to `367a24ff-piaware`.
