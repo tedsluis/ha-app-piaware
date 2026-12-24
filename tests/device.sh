@@ -87,7 +87,10 @@ if [[ "${DENY}" == "1" ]]; then
     echo "== what the decoder profile refuses (throw-away container)"
     image="$(docker inspect -f '{{.Config.Image}}' "${APP}")"
     # Each line: the answer the profile must give, a name, a command
-    result="$(docker run --rm --network none --security-opt "apparmor=${SLUG}//decoder" \
+    # The JSON directory is made by the app before the decoder starts; here a
+    # tmpfs stands in for it, because the profile does not allow running mkdir
+    result="$(docker run --rm --network none --tmpfs /tmp/dump1090-fa \
+        --security-opt "apparmor=${SLUG}//decoder" \
         --entrypoint /bin/bash "${image}" -c '
         try() {
             if eval "$3" 2>/dev/null; then got=allowed; else got=denied; fi
@@ -105,8 +108,9 @@ if [[ "${DENY}" == "1" ]]; then
         try denied  "run curl"                      "/usr/bin/curl --version"
         try denied  "run cat"                       "/usr/bin/cat /etc/passwd"
         try denied  "run piaware-config"            "/usr/bin/piaware-config -showall"
+        try denied  "run mkdir"                     "/usr/bin/mkdir /tmp/dump1090-fa/d"
         try allowed "read /etc/passwd"              "read -r l < /etc/passwd"
-        try allowed "write its JSON directory"      "mkdir -p /tmp/dump1090-fa && echo x > /tmp/dump1090-fa/x"
+        try allowed "write its JSON directory"      "echo x > /tmp/dump1090-fa/x"
         ' 2>&1)"
     echo "${result}"
     grep -q "^  ok " <<<"${result}" || bad "the throw-away container gave no result"
