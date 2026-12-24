@@ -14,6 +14,8 @@ Assistant into an ADS-B receiver:
 - The local JSON (`aircraft.json`, `stats.json`, `/health`) is available to
   Home Assistant and other apps; see [docs/CONTRACT.md](docs/CONTRACT.md).
 
+![The SkyAware map in the Home Assistant sidebar](docs/screenshot.jpg)
+
 One container, no privileged mode, no host network, no ports open on the host
 unless you open them. **Status: experimental.**
 

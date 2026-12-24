@@ -334,5 +334,6 @@ Not covered by a test, because it needs the device: the AppArmor profiles and th
 - **Device test.** `tests/device.sh` checks on a real installation what CI cannot: the
   profile of each process, capabilities, the stick, reception and the connection to
   FlightAware; with `--deny` what the decoder profile refuses. It is not part of CI.
-- **Screenshot.** Not added yet: a SkyAware screenshot must not show the site marker or
-  the distance column, which together give the position of the receiver.
+- **Screenshot.** `docs/screenshot.jpg` shows the site marker and the distance column.
+  The owner chose to publish it as it is: with `json_location_accuracy: 1` the marker is
+  rounded to about a kilometre.
