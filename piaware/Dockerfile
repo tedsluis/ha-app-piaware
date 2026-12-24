@@ -21,7 +21,7 @@ ARG PIAWARE_VERSION=11.1
 # renovate: datasource=github-tags depName=flightaware/dump1090
 ARG DUMP1090_VERSION=11.1
 # renovate: datasource=github-tags depName=flightaware/tcllauncher
-ARG TCLLAUNCHER_VERSION=1.10
+ARG TCLLAUNCHER_VERSION=1.11
 # renovate: datasource=github-tags depName=mutability/mlat-client
 ARG MLAT_CLIENT_VERSION=0.2.13
 
