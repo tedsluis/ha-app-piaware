@@ -26,8 +26,8 @@ The files are real responses, pretty-printed, with these changes:
   `TST001`, `TST002`, ...
 - `site_url` has the user name `example` and site number `000000`.
 - `status_unclaimed.json` was not captured: it is `status.json` without
-  `site_url`, with a made-up `unclaimed_feeder_id` and the MLAT status piaware
-  reports for an unclaimed feeder.
+  `site_url` and with the MLAT status piaware reports for an unclaimed feeder.
+  Port 8081 does not serve `unclaimed_feeder_id` (since app 0.7.0).
 
 `tests/lint.sh` checks that every fixture is valid JSON and that no other UUID,
 user name or site number slipped in.

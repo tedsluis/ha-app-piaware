@@ -108,8 +108,10 @@ second stick, so that each app always gets its own.
 ## Watchdog
 
 Switch on **Watchdog** on the Info tab. Home Assistant then restarts the app
-when the decoder has produced no data for about two minutes, and when the app
-stops because the stick cannot be opened.
+when the decoder hangs for about two minutes, and when the app stops because
+the stick cannot be opened or the decoder keeps crashing. A decoder that runs
+but receives nothing (no antenna, an external source that is down) is not
+restarted.
 
 ## Network
 
@@ -125,8 +127,9 @@ No ports are open on the host by default. The map is in the sidebar. On the
 
 Anyone on your network can read an opened port. Other apps and Home Assistant
 itself reach port 8081 without opening it, at `http://<hostname>:8081`; the
-host name is on the Info tab. `/health` answers 200 while the decoder works
-and 503 when it does not.
+host name is on the Info tab. `/health` answers 200 while the decoder runs and
+refreshes its data, and 503 when it does not. It does not tell whether aircraft
+are received: for that, look at the radio state in `/status.json`.
 
 ## Troubleshooting
 

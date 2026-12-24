@@ -56,7 +56,10 @@ Supervisor discovery is described in section 5.
 ### 3.1 `/health`
 
 Status 200 when the decoder refreshed `aircraft.json` less than 60 seconds
-ago, otherwise 503. The body has the same shape in both cases.
+ago, otherwise 503. The body has the same shape in both cases. It tells that
+the decoder runs, not that it receives anything: with no antenna or with an
+external source that is down it stays 200. For "receiving", use `radio.status`
+in `/status.json` or the message counts in `/data/stats.json`.
 
 | Field | Type | Present | Meaning |
 |---|---|---|---|
@@ -187,7 +190,6 @@ Written by piaware every five seconds.
 | `piaware_version` | string | always | for example `11.1` |
 | `dump1090_version` | string | optional | for example `dump1090-fa 11.1` |
 | `site_url` | string | optional | the user's statistics page; only when the feeder is claimed |
-| `unclaimed_feeder_id` | string, UUID | optional | only while the feeder is not claimed |
 | `cpu_temp_celcius` | number, °C | optional | temperature of the host CPU; the spelling is piaware's |
 | `cpu_load_percent` | integer, % | optional | load of the host |
 | `system_uptime` | integer, seconds | optional | uptime of the host |
@@ -196,8 +198,10 @@ A status object is `{"status": "green" | "amber" | "red", "message": "<text>"}`.
 Use `status` for logic and show `message` as it is; the texts can change with a
 new piaware version.
 
-`unclaimed_feeder_id` is a secret: whoever has it can claim the feeder. An
-integration must not log it, store it in an entity or put it in diagnostics.
+An unclaimed feeder is recognised by the absence of `site_url`. piaware also
+writes `unclaimed_feeder_id` in that case; whoever has that ID can claim the
+feeder, so since app 0.7.0 it is removed from the response on port 8081. An
+integration that meets it with an older app must not log or store it.
 `site_url` contains the FlightAware user name and site number; redact it in
 diagnostics.
 

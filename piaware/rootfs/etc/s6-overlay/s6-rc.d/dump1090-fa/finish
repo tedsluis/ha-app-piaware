@@ -2,24 +2,44 @@
 # shellcheck shell=bash
 # ==============================================================================
 # Stop the container when the decoder keeps failing; a single crash is restarted.
+# Arguments from s6: the exit code (256 when killed by a signal) and the signal.
 # ==============================================================================
 readonly EXIT_CODE="${1}"
+readonly SIGNAL="${2:-0}"
 readonly COUNT_FILE=/run/dump1090-fa.failures
+readonly START_FILE=/run/dump1090-fa.started
 readonly MAX_FAILURES=5
+readonly HEALTHY_AFTER=600
 
-# 256 means killed by a signal, which is the normal way to be stopped
-if [[ "${EXIT_CODE}" -eq 0 || "${EXIT_CODE}" -eq 256 ]]; then
+# A normal stop: exit 0, or ended by SIGHUP, SIGINT or SIGTERM
+if [[ "${EXIT_CODE}" -eq 0 ]]; then
     exit 0
+fi
+if [[ "${EXIT_CODE}" -eq 256 ]] && [[ "${SIGNAL}" -eq 1 || "${SIGNAL}" -eq 2 || "${SIGNAL}" -eq 15 ]]; then
+    exit 0
+fi
+
+# Failures only add up while the decoder does not stay up: after ten minutes of
+# running the count starts again
+started="$(cat "${START_FILE}" 2>/dev/null || echo 0)"
+if [[ "${started}" =~ ^[0-9]+$ ]] && (( $(date +%s) - started >= HEALTHY_AFTER )); then
+    rm -f "${COUNT_FILE}"
 fi
 
 failures=$(($(cat "${COUNT_FILE}" 2>/dev/null || echo 0) + 1))
 echo "${failures}" > "${COUNT_FILE}"
 
+if [[ "${EXIT_CODE}" -eq 256 ]]; then
+    reason="was killed by signal ${SIGNAL}"
+else
+    reason="exited with code ${EXIT_CODE}"
+fi
+
 if [[ "${EXIT_CODE}" -eq 64 || "${failures}" -ge "${MAX_FAILURES}" ]]; then
-    bashio::log.fatal "dump1090-fa failed ${failures} time(s), last exit code ${EXIT_CODE}; stopping the app"
+    bashio::log.fatal "dump1090-fa ${reason} (failure ${failures}); stopping the app"
     echo 1 > /run/s6-linux-init-container-results/exitcode
     exec /run/s6/basedir/bin/halt
 fi
 
-bashio::log.warning "dump1090-fa exited with code ${EXIT_CODE} (failure ${failures} of ${MAX_FAILURES}), restarting in 5 seconds"
+bashio::log.warning "dump1090-fa ${reason} (failure ${failures} of ${MAX_FAILURES}), restarting in 5 seconds"
 sleep 5

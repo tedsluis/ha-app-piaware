@@ -21,13 +21,16 @@ if [[ -z "${host}" ]]; then
     exec sleep infinity
 fi
 
+# Opened by this root shell, so it must not be in a directory others can write to
+readonly ERROR_FILE=/run/piaware-app/beast-relay.err
+
 bashio::log.info "Relaying Beast data from ${host}:${port}"
 while true; do
     if s6-setuidgid nobody socat -u "TCP:${host}:${port},connect-timeout=10,keepalive" \
-        "TCP:127.0.0.1:${BEAST_INPUT_PORT}" 2>/tmp/beast-relay.err; then
+        "TCP:127.0.0.1:${BEAST_INPUT_PORT}" 2>"${ERROR_FILE}"; then
         bashio::log.warning "Connection to ${host}:${port} closed, reconnecting in 30 seconds"
     else
-        reason="$(tail -n 1 /tmp/beast-relay.err | sed 's/^.* E //')"
+        reason="$(tail -n 1 "${ERROR_FILE}" | sed 's/^.* E //')"
         bashio::log.warning "No Beast data from ${host}:${port} (${reason}), retrying in 30 seconds"
     fi
     sleep 30

@@ -24,6 +24,5 @@
   "radio": {
     "status": "green",
     "message": "Received Mode S data recently"
-  },
-  "unclaimed_feeder_id": "0a1b2c3d-1111-4222-8333-444455556666"
+  }
 }

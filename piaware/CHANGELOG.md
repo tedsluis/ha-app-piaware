@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.0
+
+Hardening after an independent review. No option changes.
+
+- The Home Assistant token is removed before the services start; only the
+  start-up script ever had a use for it.
+- `/status.json` on port 8081 no longer contains `unclaimed_feeder_id`. The
+  claim button in the sidebar still works.
+- The decoder no longer listens on input ports it does not use (30001, and
+  30004 unless an external source is configured).
+- A service that crashes by a signal is reported and counted; before, it was
+  restarted silently and without limit.
+- The failure count of the decoder starts again after ten minutes of running,
+  so occasional USB glitches no longer add up to a stop.
+- The start-up script no longer follows links in the data of piaware, and the
+  relay keeps its error file out of `/tmp`.
+- A release is only published when the linters and tests pass for that commit.
+
 ## 0.6.1
 
 - The log no longer shows the address of the MLAT server in the line about the

@@ -11,6 +11,8 @@ on:
     branches:
       - main
   workflow_dispatch:
+  # Called by the Build workflow before it publishes a release
+  workflow_call:
 
 permissions:
   contents: read

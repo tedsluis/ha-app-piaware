@@ -3,8 +3,20 @@
 # ==============================================================================
 # piaware is restarted when it exits; wait a little so a failing start does not
 # flood the log or FlightAware.
+# Arguments from s6: the exit code (256 when killed by a signal) and the signal.
 # ==============================================================================
-if [[ "${1}" -ne 0 && "${1}" -ne 256 ]]; then
-    bashio::log.warning "piaware exited with code ${1}, restarting in 10 seconds"
-    sleep 10
+readonly EXIT_CODE="${1}"
+readonly SIGNAL="${2:-0}"
+
+if [[ "${EXIT_CODE}" -eq 0 ]]; then
+    exit 0
 fi
+if [[ "${EXIT_CODE}" -eq 256 ]]; then
+    if [[ "${SIGNAL}" -eq 1 || "${SIGNAL}" -eq 2 || "${SIGNAL}" -eq 15 ]]; then
+        exit 0
+    fi
+    bashio::log.warning "piaware was killed by signal ${SIGNAL}, restarting in 10 seconds"
+else
+    bashio::log.warning "piaware exited with code ${EXIT_CODE}, restarting in 10 seconds"
+fi
+sleep 10

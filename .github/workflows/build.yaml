@@ -102,9 +102,25 @@ jobs:
           image-name: ${{ steps.normalize.outputs.image_name }}
           registry-prefix: ${{ steps.normalize.outputs.registry_prefix }}
 
+  # A release is only published when the same commit passes the linters and the
+  # tests; for other builds these two workflows run on their own
+  lint:
+    name: Lint before release
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/lint.yaml
+
+  test:
+    name: Test before release
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/test.yaml
+
   build:
     name: Build ${{ matrix.arch }} image
-    needs: prepare
+    needs: [prepare, lint, test]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success'
+      && (needs.lint.result == 'success' || needs.lint.result == 'skipped')
+      && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -142,7 +158,7 @@ jobs:
   manifest:
     name: Publish multi-arch manifest
     needs: [prepare, build]
-    if: needs.prepare.outputs.publish == 'true'
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.prepare.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       id-token: write
@@ -164,6 +180,7 @@ jobs:
   release:
     name: Create GitHub release
     needs: [prepare, manifest]
+    if: ${{ !cancelled() && needs.manifest.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

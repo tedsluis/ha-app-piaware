@@ -99,6 +99,26 @@ step "every service runs as the intended user"
 [[ "$(process_user '/usr/bin/piaware ')" == "piaware" ]] || fail "piaware: $(process_user '/usr/bin/piaware ')"
 [[ "$(process_user '/usr/sbin/lighttpd ')" == "www-data" ]] || fail "lighttpd: $(process_user '/usr/sbin/lighttpd ')"
 
+step "the Supervisor token is gone once the services run"
+out="$(app_exec bash -c 'ls /run/s6/container_environment/ | grep -E "TOKEN" || true')"
+[[ -z "${out}" ]] || fail "token still in the service environment: ${out}"
+out="$(app_exec bash -c '
+    for dir in /proc/[0-9]*; do
+        [[ "${dir}" == "/proc/$$" ]] && continue
+        line="$(tr "\0" " " < "${dir}/cmdline" 2>/dev/null)"
+        case "${line}" in
+            *dump1090-fa\ *|*/usr/bin/piaware\ *|*lighttpd\ *|*faup1090*|*socat*)
+                if tr "\0" "\n" < "${dir}/environ" 2>/dev/null | grep -q "^SUPERVISOR_TOKEN="; then
+                    echo "${line%% *}"
+                fi ;;
+        esac
+    done')"
+[[ -z "${out}" ]] || fail "a service has the Supervisor token: ${out}"
+
+step "only the needed input ports are open"
+out="$(app_exec bash -c 'for p in 30001 30004 30104 30005; do (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null && echo -n "$p "; done; true')"
+[[ "${out}" == "30004 30104 30005 " ]] || fail "open ports with an external source: '${out}'"
+
 step "endpoints on the internal port 8081"
 for path in / /data/aircraft.json /data/receiver.json /health; do
     code="$(http_code 172.30.32.20 "http://${APP_IP}:8081${path}")"
@@ -125,6 +145,15 @@ body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/")"
 code="$(http_code 172.30.32.20 "http://${APP_IP}:8081/data/aircraft.json" -d x)"
 [[ "${code}" == "403" ]] || fail "POST gives ${code}, expected 403"
 
+step "port 8081 never gives the ID of an unclaimed feeder"
+out="$(in_image "mkdir -p /tmp/piaware && echo '{\"unclaimed_feeder_id\": \"${TEST_FEEDER_ID}\", \"piaware\": {\"status\": \"green\"}}' > /tmp/piaware/status.json && /usr/local/lib/piaware-app/status.cgi")"
+[[ "${out}" == *"200 OK"* && "${out}" == *'"piaware"'* ]] || fail "status.cgi: ${out}"
+[[ "${out}" != *"unclaimed_feeder_id"* && "${out}" != *"${TEST_FEEDER_ID}"* ]] || fail "status.cgi leaks the feeder ID"
+out="$(in_image "/usr/local/lib/piaware-app/status.cgi")"
+[[ "${out}" == *"404 Not Found"* ]] || fail "status.cgi without a status file: ${out}"
+body="$(http_body "${INGRESS_IP}" "http://${APP_IP}:8080/status.json")"
+jq -e '.piaware and .radio' <<<"${body}" >/dev/null || fail "status.json via ingress: ${body}"
+
 step "ingress port 8080 only for the ingress proxy"
 [[ "$(http_code "${INGRESS_IP}" "http://${APP_IP}:8080/")" == "200" ]] || fail "ingress address is refused"
 [[ "$(http_code "${INGRESS_IP}" "http://${APP_IP}:8080/data/aircraft.json")" == "200" ]] || fail "JSON via ingress"
@@ -147,6 +176,13 @@ app_exec /usr/local/bin/healthcheck >/dev/null && fail "the HEALTHCHECK command 
 app_exec bash -c 'for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/dev/null | grep -Eq "^(/usr/bin/qemu[^ ]* )?/usr/bin/dump1090-fa " && kill -CONT "${d#/proc/}"; done; true'
 sleep 5
 [[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/health")" == "200" ]] || fail "/health does not recover"
+
+step "a crash by a signal is counted and reported"
+app_exec bash -c 'for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/dev/null | grep -Eq "^(/usr/bin/qemu[^ ]* )?/usr/bin/dump1090-fa " && kill -SEGV "${d#/proc/}"; done; true'
+wait_for_log "dump1090-fa was killed by signal 11 (failure 1 of 5), restarting in 5 seconds" 20
+sleep 12
+[[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/health")" == "200" ]] || fail "the decoder did not come back after a crash"
+app_running || fail "the container stopped after one crash"
 
 step "stop"
 "${ENGINE}" stop -t 20 "${APP}" >/dev/null

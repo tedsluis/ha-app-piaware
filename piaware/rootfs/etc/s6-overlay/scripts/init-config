@@ -20,9 +20,13 @@ bashio::log.level "$(option log_level info)"
 # --- directories --------------------------------------------------------------
 # State that must survive updates and rebuilds lives in /data
 mkdir -p "${CACHE_DIR}" "${STATUS_DIR}" "${JSON_DIR}" "$(dirname "${POSITION_FILE}")"
-chown piaware:piaware "${CACHE_DIR}" "${STATUS_DIR}"
-if [[ -f "${CACHE_DIR}/feeder_id" ]]; then
-    chown piaware:piaware "${CACHE_DIR}/feeder_id"
+# Never follow a link: the directory belongs to piaware, which is not trusted
+chown -h piaware:piaware "${CACHE_DIR}" "${STATUS_DIR}"
+if [[ -L "${CACHE_DIR}/feeder_id" || ( -e "${CACHE_DIR}/feeder_id" && ! -f "${CACHE_DIR}/feeder_id" ) ]]; then
+    bashio::log.warning "The stored feeder ID is not a regular file; it is removed"
+    rm -rf "${CACHE_DIR}/feeder_id"
+elif [[ -f "${CACHE_DIR}/feeder_id" ]]; then
+    chown -h piaware:piaware "${CACHE_DIR}/feeder_id"
 fi
 chmod 700 "${CACHE_DIR}"
 chmod 755 "${STATUS_DIR}" "${JSON_DIR}"
@@ -113,3 +117,10 @@ fi
 
 chown root:piaware /etc/piaware.conf
 chmod 640 /etc/piaware.conf
+
+# --- Supervisor token ---------------------------------------------------------
+# Only this script needs the token (for the location of Home Assistant). Remove
+# it from the environment that the services inherit: none of them needs it, and
+# it gives administrator access to Home Assistant.
+rm -f /run/s6/container_environment/SUPERVISOR_TOKEN \
+    /run/s6/container_environment/HASSIO_TOKEN

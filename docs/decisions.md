@@ -270,3 +270,36 @@ the app version or write the changelog; the pull request says so.
 GitHub are two apps for the Supervisor (`local_piaware` and `367a24ff_piaware`), each with
 its own `/data`. A backup of one cannot be restored as the other. The feeder ID moves with
 the option `feeder_id`; `DOCS.md` describes the steps.
+
+## D25. Independent review — decided (2026-12-24)
+
+A separate reviewer read the repository after phase 8 and reported 16 findings. Fixed in
+0.7.0, each with a test where one is possible:
+
+| Finding | Fix |
+|---|---|
+| The Supervisor token (administrator on Core, D10) was in the environment of every service | `init-config` removes it from `/run/s6/container_environment` when it is done; the services start after that |
+| `/status.json` on 8081 gave the full ID of an unclaimed feeder, against D8 | 8081 serves it through `status.cgi`, which drops `unclaimed_feeder_id`; ingress keeps the file as it is, for the claim button |
+| The decoder listened on 30001 and 30004 for anyone on the internal network | `--net-ri-port 0`; 30004 only with an external source. 30104 stays: piaware delivers the MLAT results there and dump1090-fa has no bind address per port |
+| A service killed by a signal was restarted without limit and without a log line | `finish` reads the signal; only SIGHUP, SIGINT and SIGTERM are a normal stop |
+| The failure count of the decoder never went down | it starts again after ten minutes of running |
+| `init-config` followed a link when it set the owner of the stored feeder ID | `chown -h`, and anything but a regular file is removed |
+| The relay wrote its error file as root in `/tmp` | moved to `/run/piaware-app` |
+| A tag published without lint and tests for that commit | `Build` calls `Lint` and `Test` for a tag and builds only when both pass |
+| Renovate's note gave the release steps in the wrong order | corrected to D21 |
+| The documentation said `/health` and the Watchdog detect "no data" | reworded: they detect a decoder that hangs or keeps crashing |
+
+Open, in this order of importance:
+
+- **The decoder can undo its own confinement.** It runs as uid 0 without capabilities
+  (D18), but it owns the service directories in `/run`, and the AppArmor profile allows
+  writing and executing there. Code execution in the decoder could rewrite the `run`
+  script of another service. The fix is a child profile for `/usr/bin/dump1090-fa`. Not
+  done in 0.7.0: a profile can only be tried on the device, the Supervisor loads it only
+  on install or update, and a mistake stops the app (as happened with 0.4.0).
+- The amd64 build clones FlightAware's source by tag, not by commit.
+- Pull request builds run with the permissions that only publishing needs.
+- No test covers the RTL-SDR branch of the decoder script, the five-failure stop, the
+  position order or the real log lines of piaware passing the filter.
+- An IPv6 address as `external_host` passes validation but does not work.
+
