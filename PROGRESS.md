@@ -341,6 +341,21 @@ Ideas for later, not decided: an independent review, a screenshot in the
 documentation (mind the receiver position), leaving `stage: experimental`, and
 trying existing integrations before building one.
 
+## After the handover (2026-12-24)
+
+- Renovate ignores tcllauncher and mlat-client.
+- Independent review: 16 findings, see D25. Version 0.7.0 fixes ten of them;
+  tests added. Published with the tag `v0.7.0` (now gated on lint and tests)
+  and installed on the Yellow: update in 14 s, options and feeder ID unchanged,
+  no token in the service environment, only ports 30104 and 30005 open inside,
+  `/status.json` without feeder key, piaware and radio green.
+- Open from the review: the AppArmor child profile for the decoder and the
+  other points listed at the end of D25.
+- The custom integration "ADS-B Station" (mirkin-pixel/ha-adsb-station 1.6.3)
+  reads `http://367a24ff-piaware:8081/data/aircraft.json` from Core and creates
+  53 entities with plausible values. Its PiAware feeder entry (host
+  `367a24ff-piaware`, port 8081) was not added yet.
+
 ## Notes for the next session
 
 - The clone is in `~/ha-app-piaware`. Pushing to `main` and tagging releases was
