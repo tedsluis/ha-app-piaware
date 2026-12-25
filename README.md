@@ -49,7 +49,6 @@ the app.
 | `docs/CONTRACT.md` | The JSON endpoints, as a contract for an integration |
 | `docs/decisions.md` | Design decisions with their reasons |
 | `tests/` | Linters, tests and fixtures |
-| `PROGRESS.md` | Log of how the app was built and tested |
 
 ## Development
 

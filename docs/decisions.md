@@ -1,8 +1,9 @@
 # Design decisions
 
 Each decision has a status: **fixed** (given in the assignment), **decided** (chosen during
-the work, with the reason) or **open** (waiting for the owner). Evidence is in
-`docs/verkenning.md`.
+the work, with the reason) or **open** (waiting for the owner). The evidence was
+gathered in an exploration of the first installation before the work started; that
+report and the build log are kept by the owner, outside this repository.
 
 ## D1. One app, one container — fixed
 
@@ -116,7 +117,7 @@ key. Deviation from 5.2; to be shown working in phase 5.
 ## D13. Language — decided
 
 Code, comments, commit messages and user documentation are in English.
-`docs/verkenning.md` and the phase reports are in Dutch, for the owner.
+The exploration and the phase reports are in Dutch, for the owner.
 
 ## D14. Options are read from `/data/options.json` — decided
 
