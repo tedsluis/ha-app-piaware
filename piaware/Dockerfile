@@ -180,10 +180,12 @@ RUN \
         *) echo "Unsupported TARGETARCH: ${TARGETARCH}" && exit 1 ;; \
     esac \
     # procps: tar1090.sh and graphs1090 stop their helpers with pkill
-    # collectd-core, rrdtool and a font: the graphs
+    # collectd-core, rrdtool and a font: the graphs. The Python plugin of
+    # collectd needs libpython, which collectd-core only suggests
     && apt-get install -y --no-install-recommends \
         collectd-core \
         fonts-dejavu-core \
+        libpython3.13 \
         procps \
         rrdtool \
         rtl-sdr \
@@ -265,6 +267,15 @@ RUN \
         -e '/URL_AIRSPY/d' \
         -e 's|^Hostname "localhost"$|&\nPIDFile "/tmp/collectd/collectd.pid"|' \
         /tmp/graphs1090/collectd.conf > /etc/piaware-app/collectd.conf \
+    # every plugin the configuration loads must find its libraries: collectd
+    # does not start otherwise
+    && sed -n -E 's/^<?LoadPlugin "?([a-z_]+)"?>?$/\1/p' /etc/piaware-app/collectd.conf \
+        | while read -r plugin; do \
+            if ldd "/usr/lib/collectd/${plugin}.so" | grep "not found"; then \
+                echo "collectd plugin ${plugin} misses a library" && exit 1; \
+            fi; \
+        done \
+    && [ "$(grep -c -E '^<?LoadPlugin ' /etc/piaware-app/collectd.conf)" = "10" ] \
     && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin graphs1090 \
     && rm -rf /tmp/graphs1090
 

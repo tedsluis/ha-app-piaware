@@ -11,6 +11,13 @@ source /usr/local/lib/piaware-app/common.sh
 bashio::log.level "$(option log_level info)"
 bashio::log.info "Starting collectd (the statistics for the graphs)"
 
+# After a failure the pause is here and not in the finish script: s6 waits for a
+# finish script, and a stop of the app must never wait for this pause
+if [[ -e "${GRAPHS_FAILED_MARK}" ]]; then
+    rm -f "${GRAPHS_FAILED_MARK}"
+    sleep 60
+fi
+
 cd /
 if ! out="$(s6-setuidgid graphs1090 /bin/bash /usr/share/graphs1090/readback.sh 2>&1)"; then
     bashio::log.warning "Graphs: the stored statistics in ${GRAPHS_STORE_DIR} cannot be read; no statistics are collected, so that nothing is overwritten"

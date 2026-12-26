@@ -45,6 +45,7 @@ chown -R -h graphs1090 "${GRAPHS_DB_DIR}" "${GRAPHS_PNG_DIR}" "${GRAPHS_HTML_DIR
 chmod 755 "${GRAPHS_DB_DIR}" "${GRAPHS_PNG_DIR}" "${GRAPHS_HTML_DIR}"
 chmod 700 "${GRAPHS_STORE_DIR}"
 ln -sfn "${GRAPHS_DB_DIR}" /run/collectd
+rm -f "${GRAPHS_FAILED_MARK}"
 ln -sfn "${GRAPHS_PNG_DIR}" /run/graphs1090
 
 # --- receiver position --------------------------------------------------------

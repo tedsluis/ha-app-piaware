@@ -2,10 +2,12 @@
 # shellcheck shell=bash
 # ==============================================================================
 # collectd only serves the graphs. The database is written to /data whenever it
-# stops. When it fails it is restarted after a pause; the app keeps receiving
-# and feeding.
+# stops. When it fails it is restarted after a pause, which the run script
+# takes; the app keeps receiving and feeding.
 # Arguments from s6: the exit code (256 when killed by a signal) and the signal.
 # ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
 readonly EXIT_CODE="${1}"
 readonly SIGNAL="${2:-0}"
 
@@ -23,4 +25,4 @@ if [[ "${EXIT_CODE}" -eq 256 ]]; then
 else
     bashio::log.warning "collectd exited with code ${EXIT_CODE}, restarting in 60 seconds"
 fi
-sleep 60
+touch "${GRAPHS_FAILED_MARK}"

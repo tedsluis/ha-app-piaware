@@ -109,7 +109,11 @@ wait_for_log "Starting the web server" 60
 sleep 20
 app_running || fail "the app stopped because of the damaged database"
 [[ "$(http_code "${CLIENT_IP}" "${BASE}/health")" == "200" ]] || fail "/health with a damaged database"
+# collectd is failing here: the stop must not wait for its pause
+started=${SECONDS}
 "${ENGINE}" stop -t 30 "${APP}" >/dev/null
+((SECONDS - started < 20)) || fail "the stop took $((SECONDS - started)) seconds with a failing collectd"
+[[ "$("${ENGINE}" inspect -f '{{.State.ExitCode}}' "${APP}")" == "0" ]] || fail "exit code after a stop with a failing collectd"
 [[ "$(app_data 'sha256sum < /data/graphs1090/localhost.tar.gz')" == "${before}" ]] || fail "the damaged database was overwritten"
 
 step "nothing secret in the log"

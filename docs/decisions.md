@@ -443,6 +443,11 @@ also covers graphs1090 (MIT): pinned to a commit, followed by Renovate once a mo
   written every minute: many installations run from a memory card.
 - **A copy that cannot be read is never overwritten.** `writeback.sh` refuses when the
   read at start-up did not finish, and collectd is not started in that case.
+- **A failing collectd never delays a stop.** s6 waits for a finish script, so the pause
+  before a restart is taken by the run script, which a stop ends at once. Found on arm64,
+  where collectd did not start at first: `collectd-core` only suggests `libpython3`, and
+  the arm64 image did not have it by accident as the amd64 image did. The build now
+  checks that every plugin in the configuration finds its libraries.
 - **User.** collectd and the drawing script run as `graphs1090`, without capabilities;
   `/data/graphs1090` is private to that user. The ownership is set again at every
   start, because a restore keeps numeric ids and an update of the image may shift them.

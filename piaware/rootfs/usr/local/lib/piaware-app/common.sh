@@ -21,6 +21,7 @@ export GRAPHS_PNG_DIR="/tmp/graphs1090"
 export GRAPHS_HTML_DIR="/tmp/graphs1090-html"
 export GRAPHS_CACHE_DIR="/tmp/graphs1090-cache"
 export GRAPHS_STORE_DIR="/data/graphs1090"
+export GRAPHS_FAILED_MARK="/run/piaware-app/collectd.failed"
 export UUID_REGEX='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 
 # option <name> [default]: value from options.json; missing, null and "" give the default.
