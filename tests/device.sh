@@ -68,7 +68,7 @@ check "the map decoder is in the child profile, enforced" \
 check "the map decoder is not root and has no capabilities" \
     '[[ "$(row mapdecoder | cut -d" " -f2)" != "0" && "$(row mapdecoder | cut -d" " -f3)" == "0000000000000000" ]]'
 check "the map decoder listens on 127.0.0.1 only" \
-    '[[ "$(in_app grep -c -i "^ *[0-9]*: 0100007F:7A1C .* 0A " /proc/net/tcp)" == "1" && "$(in_app grep -c -i "^ *[0-9]*: 00000000:7A1C " /proc/net/tcp)" == "0" ]]'
+    '[[ "$(in_app grep -c -i "^ *[0-9]*: 0100007F:791C .* 0A " /proc/net/tcp)" == "1" && "$(in_app grep -c -i "^ *[0-9]*: 00000000:791C " /proc/net/tcp)" == "0" ]]'
 check "piaware is not root and has no capabilities" \
     '[[ "$(row piaware | cut -d" " -f2)" != "0" && "$(row piaware | cut -d" " -f3)" == "0000000000000000" ]]'
 check "piaware is in the main profile, enforced" '[[ "$(row piaware)" == *" ${SLUG} (enforce)" ]]'
