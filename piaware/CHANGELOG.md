@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.0
+
+Other receivers on the same map, and tar1090.
+
+- New option `extra_sources`: the Beast output (and optionally the MLAT
+  results) of other receivers on your network. Their aircraft are shown
+  together with those of this receiver. For the map only: every receiver keeps
+  feeding FlightAware by itself, and nothing of an extra source reaches piaware.
+- The page in the sidebar is now called PiAware and has two maps: **All
+  receivers** (tar1090, new) and **This receiver** (SkyAware, as before).
+- On port 8081 SkyAware moved from `/` to `/skyaware/`; tar1090 is at
+  `/tar1090/`. The JSON for an integration did not move. New:
+  `/combined/data/aircraft.json` with the aircraft of all receivers.
+- Existing installations need no action. Without `extra_sources` both maps show
+  this receiver.
+- Bundled: tar1090 3.14.1828 (commit `dd49852`).
+
 ## 0.7.2
 
 - `external_host` accepts an IPv6 address; a value with a port in it is refused

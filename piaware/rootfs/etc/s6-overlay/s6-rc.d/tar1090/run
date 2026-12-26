@@ -1,0 +1,19 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# tar1090: keeps the recent history of the map decoder in compressed chunks,
+# which the tar1090 page loads for the tracks on the map.
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+
+bashio::log.level "$(option log_level info)"
+bashio::log.info "Starting tar1090"
+
+# The settings of tar1090's own "default" file, without the optional sources
+export INTERVAL=8 HISTORY_SIZE=450 CHUNK_SIZE=20 GZIP_LVL=1 PTRACKS=8
+export ENABLE_978=no PF_ENABLE=0
+
+cd /
+exec s6-setuidgid tar1090 /bin/bash /usr/local/share/tar1090/tar1090.sh \
+    "${TAR1090_RUN_DIR}" "${MAP_JSON_DIR}" 2>&1

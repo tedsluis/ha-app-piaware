@@ -1,7 +1,8 @@
 #!/bin/bash
-# run-decoder <rtlsdr|external> <dump1090-fa arguments...>
+# run-decoder <rtlsdr|external|map> <dump1090-fa arguments...>
 #
-# Starts the decoder. This file is the entry to the AppArmor child profile
+# Starts a decoder: the one that receives (rtlsdr, external) or the one that
+# combines the sources for the map (map). This file is the entry to the AppArmor child profile
 # "decoder" (see apparmor.txt): from here on the process can only reach the USB
 # stick, its JSON directory and the network. The change of profile has to
 # happen here, before setpriv sets no-new-privileges, because after that the
@@ -18,7 +19,7 @@ case "${mode}" in
         exec /usr/bin/setpriv --bounding-set -all --inh-caps -all --no-new-privs \
             /usr/bin/dump1090-fa "$@"
         ;;
-    external)
+    external | map)
         exec /command/s6-setuidgid dump1090 /usr/bin/dump1090-fa "$@"
         ;;
     *)

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="referrer" content="strict-origin-when-cross-origin"/>
+<title>PiAware</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; font: 14px/1.2 system-ui, sans-serif; }
+  nav { display: flex; background: #17202b; }
+  nav a { color: #d5dde6; padding: 8px 16px; text-decoration: none; }
+  nav a:hover, nav a:focus { color: #fff; background: #223142; }
+  nav a[aria-current="page"] { color: #fff; background: #2d4259; }
+  iframe { flex: 1; width: 100%; border: 0; }
+</style>
+</head>
+<body>
+<!-- Every link works on its own; the script only keeps the page in the frame.
+     All paths are relative, so this page works behind Home Assistant ingress. -->
+<nav>
+  <a href="tar1090/" data-page="tar1090" title="All receivers on one map (tar1090)">All receivers</a>
+  <a href="skyaware/" data-page="skyaware" title="This receiver, as FlightAware sees it (SkyAware)">This receiver</a>
+</nav>
+<iframe id="view" title="Map" allow="fullscreen"></iframe>
+<script>
+(function () {
+  "use strict";
+  var view = document.getElementById("view");
+  var links = document.querySelectorAll("nav a");
+  function show(page) {
+    var found = null;
+    links.forEach(function (link) {
+      if (link.dataset.page === page) { found = link; }
+    });
+    if (!found) { found = links[0]; }
+    links.forEach(function (link) {
+      if (link === found) { link.setAttribute("aria-current", "page"); }
+      else { link.removeAttribute("aria-current"); }
+    });
+    view.src = found.getAttribute("href");
+    try { history.replaceState(null, "", "#" + found.dataset.page); } catch (e) { /* not essential */ }
+  }
+  links.forEach(function (link) {
+    link.addEventListener("click", function (event) {
+      event.preventDefault();
+      show(link.dataset.page);
+    });
+  });
+  show(location.hash.replace("#", ""));
+}());
+</script>
+</body>
+</html>

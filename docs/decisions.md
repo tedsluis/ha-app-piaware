@@ -338,3 +338,85 @@ Not covered by a test, because it needs the device: the AppArmor profiles and th
 - **Screenshot.** `docs/screenshot.jpg` shows the site marker and the distance column.
   The owner chose to publish it as it is: with `json_location_accuracy: 1` the marker is
   rounded to about a kilometre.
+
+## D27. Software that is not FlightAware's: tar1090 — decided (2026-12-26)
+
+D3 says "no third-party packages or images". tar1090 (wiedehopf, GPL-2.0-or-later) is
+the exception, approved by the owner: it is the map that can show several receivers
+with their tracks, and it is a web page and one shell script, not a decoder. graphs1090
+will follow under the same exception.
+
+- tar1090 has no releases and no tags. It is pinned to a commit of its master branch
+  (`TAR1090_COMMIT` in the Dockerfile) and downloaded as the archive of that commit.
+  Renovate proposes the newest commit once a month; such a pull request is never merged
+  automatically and runs all tests.
+- Only `html/`, `tar1090.sh`, `LICENSE` and `version` are taken. Its install script is
+  not used: no systemd unit, no cache busting, no download at run time. Because the
+  file names keep no version, the web server answers the pages with
+  `Cache-Control: no-cache`.
+- One change: the referrer policy of D22, for the map tiles behind ingress.
+- The aircraft database (`tar1090-db`) is left out for now; types are not shown.
+- Measured on the workstation before the work: tar1090 and graphs1090 both run on the
+  JSON of dump1090-fa; the history of days and the heatmap need readsb and are out of
+  scope.
+
+## D28. Other receivers on the map: a map decoder — decided (2026-12-26)
+
+**The rule.** piaware and its MLAT client must only ever see the data of one receiver.
+MLAT works with the clock of that receiver; a stream that mixes two receivers makes the
+results useless. So a second receiver is never added to the decoder that piaware reads.
+
+**The design.** A second dump1090-fa without a radio, the map decoder (service
+`map-decoder`), combines the sources for the map only:
+
+- It listens on `127.0.0.1:31004` (Beast in) and has no output port at all: no Beast,
+  raw or SBS output, so nothing can feed from it, by mistake or otherwise. A test reads
+  the listening sockets of the container and fails on any other.
+- The service `map-feed` runs one one-way relay (`socat -u`) per stream: the Beast
+  output of the receiving decoder, and the Beast port and optionally the MLAT results
+  port of every entry in the option `extra_sources`. A source that is away is retried
+  every 30 seconds and reported once, then every twentieth attempt.
+- The MLAT results of this receiver do not pass the receiving decoder (it does not
+  forward them, and must not): piaware delivers them to both decoders through
+  `mlat-results-format`.
+- It runs always, also without extra sources. One code path is tested, and the map and
+  `/combined/data/` behave the same for everyone. Approved by the owner.
+- It only serves the map. When it fails it is restarted after ten seconds without a
+  limit; the app keeps receiving and feeding, and `/health` and the `HEALTHCHECK` do not
+  look at it.
+- `extra_sources` is pulled by the app, so no port is opened on the Home Assistant
+  machine. At most eight entries; the app itself (`localhost`, its own host name) is
+  refused.
+
+**Not chosen.** readsb or the ultrafeeder image as decoder: more to build and to
+confine, and it does not remove the need for a decoder per receiver plus one for the
+map. One decoder for everything: breaks MLAT, see the rule.
+
+Shown on the workstation before the work, with the real receivers read over ssh: the
+map decoder showed exactly the union of both receivers in five measurements, and the
+MLAT positions of both.
+
+## D29. Pages and paths — decided (2026-12-26)
+
+| Path | Content |
+|---|---|
+| `/` | A small page of this app with a bar and a frame: "All receivers", "This receiver" |
+| `/tar1090/` | tar1090 on the map decoder |
+| `/skyaware/` | SkyAware on the receiving decoder, with the claim button (D8) |
+| `/data/`, `/status.json`, `/health` | Unchanged: this receiver (contract version 1) |
+| `/combined/data/` | New in the contract: the JSON of the map decoder |
+
+- SkyAware stays, approved by the owner: it is FlightAware's view of this receiver and
+  the only place with the claim button and the state of MLAT.
+- tar1090 cannot be at `/`: it reads `data/` relative to its own page, and `/data/` is
+  the contract for this receiver. For the same reason SkyAware moved from `/` to
+  `/skyaware/`.
+- The start page is plain HTML with relative links only; without JavaScript the links
+  still work.
+- Adding `/combined/data/` does not raise `contract_version` (D24).
+- 0.8.0 is not a breaking version in the sense of D21: no option changed, nothing else
+  is sent to FlightAware, nothing else is open on the network, the contract paths did
+  not move. The panel title changed from SkyAware to PiAware.
+
+Not yet shown, and needed before a release: the AppArmor profile with the new services
+on a real installation (`tests/device.sh`), and the pages behind ingress in a browser.

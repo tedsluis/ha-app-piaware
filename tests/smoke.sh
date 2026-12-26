@@ -107,7 +107,7 @@ out="$(app_exec bash -c '
         [[ "${dir}" == "/proc/$$" ]] && continue
         line="$(tr "\0" " " < "${dir}/cmdline" 2>/dev/null)"
         case "${line}" in
-            *dump1090-fa\ *|*/usr/bin/piaware\ *|*lighttpd\ *|*faup1090*|*socat*)
+            *dump1090-fa\ *|*/usr/bin/piaware\ *|*lighttpd\ *|*faup1090*|*socat*|*tar1090.sh*)
                 if tr "\0" "\n" < "${dir}/environ" 2>/dev/null | grep -q "^SUPERVISOR_TOKEN="; then
                     echo "${line%% *}"
                 fi ;;
@@ -139,8 +139,8 @@ jq -e '.piaware and .radio' <<<"${body}" >/dev/null || fail "status.json: ${body
 body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/health")"
 jq -e '.status == "ok" and .contract_version == 1 and (.app_version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' \
     <<<"${body}" >/dev/null || fail "health: ${body}"
-body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/")"
-[[ "${body}" == *"SkyAware"* ]] || fail "the page on / is not SkyAware"
+body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/skyaware/")"
+[[ "${body}" == *"SkyAware"* ]] || fail "the page on /skyaware/ is not SkyAware"
 [[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/data/")" == "403" ]] || fail "directory listing is not refused"
 code="$(http_code 172.30.32.20 "http://${APP_IP}:8081/data/aircraft.json" -d x)"
 [[ "${code}" == "403" ]] || fail "POST gives ${code}, expected 403"

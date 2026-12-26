@@ -20,6 +20,14 @@
     },
     {
       "customType": "regex",
+      "description": "Software without releases in the Dockerfile: a '# renovate:' comment with the repository and the branch, and the commit",
+      "managerFilePatterns": ["/^piaware/Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>git-refs) packageName=(?<packageName>\\S+) branch=(?<currentValue>\\S+)\\nARG (?<depName>\\S+)_COMMIT=(?<currentDigest>[0-9a-f]{40})"
+      ]
+    },
+    {
+      "customType": "regex",
       "description": "Linter images in tests/lint.sh",
       "managerFilePatterns": ["/^tests/lint\\.sh$/"],
       "matchStrings": ["_IMAGE=\"(?<depName>[^:\"]+):(?<currentValue>[^\"@]+)\""],
@@ -49,6 +57,11 @@
         "flightaware/dump978"
       ],
       "groupName": "FlightAware piaware and dump1090-fa"
+    },
+    {
+      "description": "tar1090 has no releases and changes almost daily: follow its branch once a month",
+      "matchDatasources": ["git-refs"],
+      "schedule": ["on the first day of the month"]
     },
     {
       "description": "Anything in the image needs a version bump and a changelog entry, which Renovate cannot write",

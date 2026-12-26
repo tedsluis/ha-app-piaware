@@ -50,6 +50,24 @@ case_file bad ppm-fraction '{"ppm":1.5}' "'ppm'"
 case_file bad mlat '{"allow_mlat":"maybe"}' "'allow_mlat'"
 case_file bad accuracy '{"json_location_accuracy":3}' "'json_location_accuracy'"
 case_file bad log-level '{"log_level":"loud"}' "'log_level'"
+case_file ok sources-empty '{"extra_sources":[]}'
+case_file ok sources-null '{"extra_sources":null}'
+case_file ok sources-one '{"extra_sources":[{"host":"192.0.2.9","port":30005,"mlat_port":30105}]}'
+case_file ok sources-host-only '{"extra_sources":[{"host":"pi.example.org"}]}'
+case_file ok sources-ipv6 '{"extra_sources":[{"host":"2001:db8::9","port":30005}]}'
+case_file ok sources-two '{"extra_sources":[{"host":"a.example.org"},{"host":"b.example.org","mlat_port":31005}]}'
+case_file bad sources-not-a-list '{"extra_sources":"192.0.2.9"}' "'extra_sources' must be a list"
+case_file bad sources-string-entry '{"extra_sources":["192.0.2.9"]}' "entry 1 must have a 'host'"
+case_file bad sources-no-host '{"extra_sources":[{"port":30005}]}' "entry 1 has no 'host'"
+case_file bad sources-host-with-port '{"extra_sources":[{"host":"192.0.2.9:30005"}]}' "entry 1: 'host'"
+case_file bad sources-bad-host '{"extra_sources":[{"host":"a b;rm"}]}' "entry 1: 'host'"
+case_file bad sources-bad-port '{"extra_sources":[{"host":"h","port":0}]}' "entry 1: 'port'"
+case_file bad sources-bad-mlat-port '{"extra_sources":[{"host":"h","mlat_port":"x"}]}' "entry 1: 'mlat_port'"
+case_file bad sources-second-entry '{"extra_sources":[{"host":"h"},{"host":"i","port":70000}]}' "entry 2: 'port'"
+case_file bad sources-localhost '{"extra_sources":[{"host":"localhost"}]}' "is this app itself"
+case_file bad sources-loopback '{"extra_sources":[{"host":"127.0.0.1"}]}' "is this app itself"
+case_file bad sources-loopback6 '{"extra_sources":[{"host":"::1"}]}' "is this app itself"
+case_file bad sources-too-many '{"extra_sources":[{"host":"a"},{"host":"b"},{"host":"c"},{"host":"d"},{"host":"e"},{"host":"f"},{"host":"g"},{"host":"h"},{"host":"i"}]}' "the most is 8"
 case_file bad two-problems '{"gain":"loud","ppm":500}' "'ppm'"
 
 step "validate ${count} option files"

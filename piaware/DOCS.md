@@ -1,7 +1,9 @@
 # PiAware
 
 Receives ADS-B on 1090 MHz with an RTL-SDR stick (dump1090-fa 11.1), sends the
-data to FlightAware (piaware 11.1) and shows the SkyAware map in the sidebar.
+data to FlightAware (piaware 11.1) and shows the aircraft on a map in the
+sidebar: tar1090, which can also show other receivers on your network, and
+SkyAware.
 
 **Status: experimental.** Tested on a Home Assistant Yellow (aarch64) with one
 RTL-SDR stick. The amd64 image passes the same automated tests, but has not
@@ -33,8 +35,17 @@ been used with a stick.
    - `Starting dump1090-fa with the RTL-SDR stick`
    - `rtlsdr: using device #0: ...` and often `Detached kernel driver`
    - `logged in to FlightAware as user guest` (or your user name)
-6. Open **SkyAware** in the sidebar. Aircraft appear within a minute when
+6. Open **PiAware** in the sidebar. Aircraft appear within a minute when
    there is traffic in range.
+
+The page in the sidebar has two maps:
+
+- **All receivers** is tar1090. It shows this receiver and, if you added any,
+  the extra receivers (see "More receivers on one map"), with the tracks of
+  the last hours.
+- **This receiver** is SkyAware, the map as FlightAware makes it, with the
+  state of the connection to FlightAware and of MLAT, and the button to claim
+  the feeder.
 
 ## Claiming the feeder at FlightAware
 
@@ -43,8 +54,9 @@ A new installation gets a new feeder ID from FlightAware and logs in as
 
 1. Log in at flightaware.com in the browser, on the same network as Home
    Assistant.
-2. Open SkyAware in the sidebar and use the button **Claim this feeder on
-   FlightAware**, or go to `https://flightaware.com/adsb/piaware/claim`.
+2. Open PiAware in the sidebar, choose **This receiver** and use the button
+   **Claim this feeder on FlightAware**, or go to
+   `https://flightaware.com/adsb/piaware/claim`.
    FlightAware finds the receiver by the public address of your connection.
 3. Restart the app. The log now shows
    `logged in to FlightAware as user <your name>` and the address of your
@@ -74,7 +86,7 @@ There are two positions, and they are independent:
   site, **Location** and **Height**. Be precise, to within about ten metres,
   and switch MLAT on there. The app cannot set this for you.
 
-After a change at FlightAware, restart the app. In SkyAware the MLAT indicator
+After a change at FlightAware, restart the app. In SkyAware (**This receiver**) the MLAT indicator
 turns amber while the receiver synchronises with others and green once it
 does. That takes a few minutes and needs enough aircraft in view that other
 receivers see as well; at quiet hours it can stay amber.
@@ -97,6 +109,7 @@ JSON that the app serves: `0` none, `1` rounded (the default), `2` exact.
 | `mlat_results` | on | Show MLAT results on the map |
 | `json_location_accuracy` | `1` | Precision of the receiver position in the JSON: 0, 1 or 2 |
 | `log_level` | `info` | How much the app writes to its log |
+| `extra_sources` | empty | Other receivers to add to the map of all receivers; see "More receivers on one map" |
 
 The app checks the options when it starts. If one is wrong, the log names the
 option and what is wrong with it, and the app stops.
@@ -134,6 +147,47 @@ and travel with the data. The data is not encrypted, so keep both machines on
 your own network. The app reads from one source: a stick in this machine is
 not used while `receiver_type` is `external`.
 
+## More receivers on one map
+
+If another receiver on your network also runs a decoder (a Raspberry Pi with
+PiAware, readsb or ultrafeeder, for example), the map **All receivers** can
+show its aircraft together with those of this receiver. Add it to
+`extra_sources` on the **Configuration** tab:
+
+```yaml
+- host: 192.168.1.50
+  port: 30005
+  mlat_port: 30105
+```
+
+| Field | Meaning |
+|---|---|
+| `host` | Address or name of the other receiver. Give it a fixed address |
+| `port` | Its Beast output port. `30005` when left out |
+| `mlat_port` | Optional: the port where it offers its MLAT results in Beast format. `30105` for piaware, `31005` for the MLAT hub of ultrafeeder |
+
+This is for the map only, and it differs from `receiver_type: external`:
+
+- Each receiver keeps feeding FlightAware by itself, with its own feeder ID,
+  its own position at FlightAware and its own MLAT. Nothing of an extra source
+  is sent to FlightAware by this app.
+- Inside the app a second decoder without a radio combines the sources. It
+  has no output: the data of an extra source can never reach piaware. That
+  matters, because MLAT works with the clock of one receiver; mixed data of two
+  receivers would make the results useless.
+- **This receiver** (SkyAware), `/data/aircraft.json` and the output ports of
+  the app keep showing this receiver only.
+
+The other machine must offer its Beast output on the network. The data is not
+encrypted, so keep both machines on your own network. Do not add this app
+itself, and do not add a source that is already a combination of receivers.
+
+When an extra source is away, the log says so
+(`Map: no data from <host>:<port>`), the map shows the remaining receivers,
+and the app picks the source up again within half a minute after it returns.
+Distances and range rings on the map are measured from the position of this
+receiver.
+
 ## Watchdog
 
 Switch on **Watchdog** on the Info tab. Home Assistant then restarts the app
@@ -149,14 +203,16 @@ No ports are open on the host by default. The map is in the sidebar. On the
 
 | Port | Use |
 |---|---|
-| 8081 | SkyAware map and JSON without logging in to Home Assistant |
+| 8081 | The maps and JSON without logging in to Home Assistant |
 | 30005 | Beast output of the decoder |
 | 30105 | Beast output of the MLAT results |
 | 30003 | BaseStation (SBS) output |
 
 Anyone on your network can read an opened port. Other apps and Home Assistant
 itself reach port 8081 without opening it, at `http://<hostname>:8081`; the
-host name is on the Info tab. `/health` answers 200 while the decoder runs and
+host name is on the Info tab. On that port `/tar1090/` is the map of all
+receivers and `/skyaware/` the map of this receiver; `/combined/data/aircraft.json`
+has the aircraft of all receivers. `/health` answers 200 while the decoder runs and
 refreshes its data, and 503 when it does not. It does not tell whether aircraft
 are received: for that, look at the radio state in `/status.json`.
 
@@ -204,6 +260,10 @@ to make before the update.
 ## Known limitations
 
 - 1090 MHz only: no UAT (978 MHz), no second stick, no bias tee switch.
+- tar1090 runs on dump1090-fa. Its history of several days and its heatmap
+  need another decoder (readsb) and are not available; the tracks of the last
+  hours are, and they start again when the app restarts. Aircraft types and
+  most registrations are not shown: the aircraft database is not in the image.
 - piaware cannot update or restart itself here; updates come as a new version
   of the app.
 - A changed position at FlightAware is picked up at the next start of the app.
@@ -254,24 +314,30 @@ software of others, unchanged except where noted:
 | mlat-client 0.2.13 (in piaware) | GPL-3.0-or-later | <https://github.com/mutability/mlat-client> |
 | tcllauncher 1.10 (in piaware) | BSD-3-Clause | <https://github.com/flightaware/tcllauncher> |
 | rtl-sdr and librtlsdr | GPL-2.0-or-later | Debian package `rtl-sdr` |
+| tar1090 (a commit of its master branch, see the `Dockerfile`) | GPL-2.0-or-later, bundled libraries under their own licences | <https://github.com/wiedehopf/tar1090> |
 | lighttpd | BSD-3-Clause | Debian package `lighttpd` |
+| procps | GPL-2.0-or-later, LGPL-2.1-or-later | Debian package `procps` |
 | socat | GPL-2.0 | Debian package `socat` |
 | Base image with s6-overlay and bashio | Apache-2.0, ISC | <https://github.com/home-assistant/docker-base> |
 | Debian 13 (trixie) | various | <https://www.debian.org> |
 
-The licence texts are in the image under `/usr/share/doc/<package>/copyright`.
+The licence texts are in the image under `/usr/share/doc/<package>/copyright`;
+that of tar1090 is `/usr/local/share/tar1090/LICENSE`.
 
 On aarch64 the FlightAware packages come from FlightAware's own package
 repository; on amd64 they are built from the same source tags by
 `piaware_builder`. The build makes two changes to SkyAware: `status.json` is
 requested with a relative address, and the page sends a referrer to the map
-tile servers. Both are in the `Dockerfile` in this repository, which is the
+tile servers. tar1090 gets that same referrer setting and is otherwise
+unchanged. All of this is in the `Dockerfile` in this repository, which is the
 complete recipe for the image.
 
 MLAT positions come from FlightAware under its
 [MLAT results licence](https://github.com/flightaware/piaware/blob/master/MLAT-RESULTS-LICENSE.md):
 for your own, non-commercial use. Do not pass them on to other sites or the
-public, for example through the Beast or JSON ports of this app.
+public, for example through the Beast or JSON ports of this app. The same
+holds for the MLAT results of an extra source, under the terms of the network
+that computed them.
 
 FlightAware, PiAware and SkyAware are names of FlightAware; this app is not
 made or supported by FlightAware. Feeding is subject to FlightAware's terms.

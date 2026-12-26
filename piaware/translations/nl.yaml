@@ -52,8 +52,14 @@ configuration:
     name: Logniveau
     description: >-
       Hoeveel de app naar het log schrijft.
+  extra_sources:
+    name: Extra ontvangers op de kaart
+    description: >-
+      Andere ontvangers waarvan de toestellen op de kaart van alle ontvangers komen: host, port (de
+      Beast-poort, 30005 als je hem weglaat) en eventueel mlat_port (de poort met de MLAT-resultaten).
+      Alleen voor de kaart; er gaat niets van naar FlightAware.
 network:
-  8081/tcp: SkyAware-kaart en JSON zonder inloggen bij Home Assistant
+  8081/tcp: De kaarten en JSON zonder inloggen bij Home Assistant
   30005/tcp: Beast-uitvoer van de decoder
   30105/tcp: Beast-uitvoer van de MLAT-resultaten
   30003/tcp: BaseStation-uitvoer (SBS) van de decoder

@@ -10,7 +10,10 @@ Assistant into an ADS-B receiver:
 - **dump1090-fa** reads an RTL-SDR stick on 1090 MHz and decodes the aircraft.
 - **piaware** sends the data to [FlightAware](https://www.flightaware.com) and
   takes part in multilateration (MLAT).
-- The **SkyAware** map is in the Home Assistant sidebar.
+- The map is in the Home Assistant sidebar: **tar1090**, and **SkyAware** for
+  FlightAware's own view of the receiver.
+- Other receivers on your network can be added to the tar1090 map, for one
+  picture of everything you receive. Each receiver keeps feeding by itself.
 - The local JSON (`aircraft.json`, `stats.json`, `/health`) is available to
   Home Assistant and other apps; see [docs/CONTRACT.md](docs/CONTRACT.md).
 

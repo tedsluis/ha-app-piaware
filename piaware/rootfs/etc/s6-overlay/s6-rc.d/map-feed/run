@@ -1,0 +1,90 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# map-feed: copies Beast data into the map decoder, one relay per stream: the
+# decoder of this receiver, and the Beast port and the MLAT results of every
+# extra source. The data only flows towards the map decoder (socat -u).
+#
+# The MLAT results of this receiver are not relayed here: piaware delivers them
+# to the map decoder itself (mlat-results-format, see init-config).
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+
+bashio::log.level "$(option log_level info)"
+
+# Job control gives every relay a process group of its own, so that a stop
+# reaches the socat below it as well
+set -m
+relays=()
+stop_relays() {
+    for pid in "${relays[@]}"; do
+        kill -TERM -- "-${pid}" 2>/dev/null || true
+    done
+    exit 0
+}
+trap stop_relays TERM INT HUP
+
+# relay <number> <name> <socat source> <seconds between attempts>
+# A source that is away is reported at once and then every twentieth attempt.
+relay() {
+    local number="$1" name="$2" source="$3" delay="$4"
+    # Opened by this root shell, so it must not be in a directory others can write to
+    local error_file="/run/piaware-app/map-feed.${number}.err"
+    local attempts=0 started reason
+    while true; do
+        started="$(date +%s)"
+        if s6-setuidgid nobody socat -u \
+            "${source},connect-timeout=10,keepalive,keepidle=30,keepintvl=10,keepcnt=3" \
+            "TCP:127.0.0.1:${MAP_BEAST_PORT}" 2>"${error_file}"; then
+            reason="connection closed"
+        else
+            reason="$(tail -n 1 "${error_file}" | sed 's/^.* E //')"
+        fi
+        # A connection that lasted counts as a new start
+        if (( $(date +%s) - started >= 60 )); then
+            attempts=0
+        fi
+        if (( attempts % 20 == 0 )); then
+            bashio::log.warning "Map: no data from ${name} (${reason}), retrying every ${delay} seconds"
+        fi
+        attempts=$((attempts + 1))
+        sleep "${delay}"
+    done
+}
+
+number=0
+start_relay() {
+    number=$((number + 1))
+    relay "${number}" "$@" &
+    relays+=("$!")
+}
+
+# wait_for_port <port> <seconds>: the services are started in order, but a
+# decoder needs a moment before it listens; without this wait every start
+# would log a refused connection
+wait_for_port() {
+    for _ in $(seq 1 "$2"); do
+        if (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then
+            return 0
+        fi
+        sleep 1
+    done
+    return 0
+}
+wait_for_port "${MAP_BEAST_PORT}" 15
+wait_for_port 30005 15
+
+start_relay "this receiver" "TCP:127.0.0.1:30005" 5
+
+while read -r host port mlat_port; do
+    [[ -n "${host}" ]] || continue
+    bashio::log.info "Map: adding the aircraft of ${host}:${port}"
+    start_relay "${host}:${port}" "$(socat_source "${host}" "${port}")" 30
+    if [[ "${mlat_port}" != "-" ]]; then
+        bashio::log.info "Map: adding the MLAT results of ${host}:${mlat_port}"
+        start_relay "${host}:${mlat_port}" "$(socat_source "${host}" "${mlat_port}")" 30
+    fi
+done < <(extra_sources)
+
+wait

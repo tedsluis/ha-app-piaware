@@ -52,8 +52,14 @@ configuration:
     name: Log level
     description: >-
       How much the app writes to its log.
+  extra_sources:
+    name: Extra receivers on the map
+    description: >-
+      Other receivers whose aircraft are added to the map of all receivers: host, port (the Beast port,
+      30005 when left out) and optionally mlat_port (the port with its MLAT results). Only for the map;
+      nothing of it goes to FlightAware.
 network:
-  8081/tcp: SkyAware map and JSON without Home Assistant login
+  8081/tcp: The maps and JSON without Home Assistant login
   30005/tcp: Beast output of the decoder
   30105/tcp: Beast output of the MLAT results
   30003/tcp: BaseStation (SBS) output of the decoder

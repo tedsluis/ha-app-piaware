@@ -19,7 +19,8 @@ bashio::log.level "$(option log_level info)"
 
 # --- directories --------------------------------------------------------------
 # State that must survive updates and rebuilds lives in /data
-mkdir -p "${CACHE_DIR}" "${STATUS_DIR}" "${JSON_DIR}" "$(dirname "${POSITION_FILE}")"
+mkdir -p "${CACHE_DIR}" "${STATUS_DIR}" "${JSON_DIR}" "$(dirname "${POSITION_FILE}")" \
+    "${MAP_JSON_DIR}" "${TAR1090_RUN_DIR}"
 # Never follow a link: the directory belongs to piaware, which is not trusted
 chown -h piaware:piaware "${CACHE_DIR}" "${STATUS_DIR}"
 if [[ -L "${CACHE_DIR}/feeder_id" || ( -e "${CACHE_DIR}/feeder_id" && ! -f "${CACHE_DIR}/feeder_id" ) ]]; then
@@ -29,7 +30,10 @@ elif [[ -f "${CACHE_DIR}/feeder_id" ]]; then
     chown -h piaware:piaware "${CACHE_DIR}/feeder_id"
 fi
 chmod 700 "${CACHE_DIR}"
-chmod 755 "${STATUS_DIR}" "${JSON_DIR}"
+chmod 755 "${STATUS_DIR}" "${JSON_DIR}" "${MAP_JSON_DIR}" "${TAR1090_RUN_DIR}"
+# The map decoder and tar1090 each write their own directory in /tmp
+chown -h dump1090 "${MAP_JSON_DIR}"
+chown -h tar1090 "${TAR1090_RUN_DIR}"
 
 # --- receiver position --------------------------------------------------------
 # Order: the options, Home Assistant, the location FlightAware sent earlier.
@@ -97,6 +101,10 @@ set_config allow-auto-updates no
 set_config allow-manual-updates no
 set_config allow-mlat "$([[ "$(option allow_mlat true)" == "true" ]] && echo yes || echo no)"
 set_config mlat-results "$([[ "$(option mlat_results true)" == "true" ]] && echo yes || echo no)"
+# The MLAT results go to the decoder of this receiver (30104) and to the map
+# decoder; 30105 and 30106 are the ports piaware offers by default
+set_config mlat-results-format \
+    "beast,connect,localhost:30104 beast,connect,localhost:${MAP_BEAST_PORT} beast,listen,30105 ext_basestation,listen,30106"
 
 # --- feeder ID ----------------------------------------------------------------
 # Order: the option, the ID stored in /data, a new one from FlightAware.

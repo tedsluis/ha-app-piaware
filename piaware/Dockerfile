@@ -26,6 +26,10 @@ ARG TCLLAUNCHER_VERSION=1.10
 ARG TCLLAUNCHER_COMMIT=191986719758b51d75d2604d5c98193e27d4337d
 ARG MLAT_CLIENT_VERSION=0.2.13
 ARG MLAT_CLIENT_COMMIT=fe70767be859100176983b948140046b6ecdd34a
+# tar1090, the map of all receivers. It has no releases: pinned to a commit of
+# its master branch, which Renovate moves forward once a month.
+# renovate: datasource=git-refs packageName=https://github.com/wiedehopf/tar1090 branch=master
+ARG TAR1090_COMMIT=dd4985207b3b27d587d51ac06c2d0701567ba3cc
 
 # ------------------------------------------------------------------------------
 # Common base
@@ -139,6 +143,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG TARGETARCH
 ARG PIAWARE_VERSION
 ARG DUMP1090_VERSION
+ARG TAR1090_COMMIT
 ARG FLIGHTAWARE_APT_REPOSITORY_VERSION=1.3
 ARG FLIGHTAWARE_APT_REPOSITORY_SHA256=20bdb73536845d9d95bc4659973e7ed07bc0fbdda7491045b82a66d5361046cc
 ARG FLIGHTAWARE_APT_URL=https://www.flightaware.com/adsb/piaware/files/packages
@@ -166,7 +171,9 @@ RUN \
             ;; \
         *) echo "Unsupported TARGETARCH: ${TARGETARCH}" && exit 1 ;; \
     esac \
+    # procps: tar1090.sh stops its helpers with pkill
     && apt-get install -y --no-install-recommends \
+        procps \
         rtl-sdr \
         socat \
     # piaware looks for init scripts to restart the decoder; there must be none
@@ -181,6 +188,24 @@ RUN \
         /usr/share/skyaware/html/index.html \
     && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
+# tar1090: the page and the script that keeps the recent history. GitHub names
+# the archive after the commit, so a moved branch cannot change what is built.
+RUN \
+    mkdir -p /tmp/tar1090 /usr/local/share/tar1090 \
+    && curl -sSLf "https://github.com/wiedehopf/tar1090/archive/${TAR1090_COMMIT}.tar.gz" \
+        | tar -xz --strip-components=1 -C /tmp/tar1090 \
+    && cp -R /tmp/tar1090/html /tmp/tar1090/tar1090.sh /tmp/tar1090/LICENSE /tmp/tar1090/version \
+        /usr/local/share/tar1090/ \
+    && echo "${TAR1090_COMMIT}" > /usr/local/share/tar1090/commit \
+    # the same referrer policy as for SkyAware, for the map tiles behind ingress
+    && [ "$(grep -c '<meta charset="utf-8"/>' /usr/local/share/tar1090/html/index.html)" = "1" ] \
+    && sed -i 's|<meta charset="utf-8"/>|&<meta name="referrer" content="strict-origin-when-cross-origin"/>|' \
+        /usr/local/share/tar1090/html/index.html \
+    # the page must not ask for anything by an absolute path, which breaks behind ingress
+    && ! grep -En "(src|href)=\"/[A-Za-z0-9]" /usr/local/share/tar1090/html/index.html \
+    && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin tar1090 \
+    && rm -rf /tmp/tar1090
+
 # Services, scripts and configuration
 COPY rootfs /
 
@@ -194,6 +219,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=2 \
 
 LABEL \
     org.opencontainers.image.title="Home Assistant App: PiAware" \
-    org.opencontainers.image.description="ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware map." \
+    org.opencontainers.image.description="ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware and tar1090 maps." \
     org.opencontainers.image.source="https://github.com/tedsluis/ha-app-piaware" \
     org.opencontainers.image.licenses="MIT"

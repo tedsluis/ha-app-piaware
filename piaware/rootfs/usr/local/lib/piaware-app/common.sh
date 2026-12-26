@@ -8,6 +8,12 @@ export STATUS_DIR="/tmp/piaware"
 export CACHE_DIR="/data/piaware"
 export POSITION_FILE="/run/piaware-app/position"
 export BEAST_INPUT_PORT=30004
+# The map decoder: a second dump1090-fa without a radio that combines this
+# receiver with the extra sources, for the map only. It listens on 127.0.0.1.
+export MAP_JSON_DIR="/tmp/combined"
+export MAP_BEAST_PORT=31004
+export TAR1090_RUN_DIR="/tmp/tar1090"
+export MAX_EXTRA_SOURCES=8
 export UUID_REGEX='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 
 # option <name> [default]: value from options.json; missing, null and "" give the default.
@@ -27,4 +33,21 @@ option() {
 # short_id <uuid>: the first eight characters, the only part that may be logged
 short_id() {
     printf '%s' "${1:0:8}"
+}
+
+# extra_sources: one line per extra source, "<host> <port> <mlat port or ->"
+extra_sources() {
+    jq -r '(.extra_sources // [])[]
+        | [.host, (.port // 30005), (.mlat_port // "-")] | map(tostring) | join(" ")' \
+        "${OPTIONS_FILE}" 2>/dev/null || true
+}
+
+# socat_source <host> <port>: the socat address of a TCP source; an IPv6
+# address needs brackets and its own address type
+socat_source() {
+    if [[ "$1" == *:* ]]; then
+        printf 'TCP6:[%s]:%s' "$1" "$2"
+    else
+        printf 'TCP:%s:%s' "$1" "$2"
+    fi
 }

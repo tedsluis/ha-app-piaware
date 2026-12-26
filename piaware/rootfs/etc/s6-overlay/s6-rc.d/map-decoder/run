@@ -1,0 +1,29 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# map-decoder: a second dump1090-fa without a radio. It combines the data of
+# this receiver with that of the extra sources, for the map only.
+#
+# It has no output port and listens on 127.0.0.1 only, so nothing can ever feed
+# from it: piaware and its MLAT client must only see the data of one receiver.
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+
+bashio::log.level "$(option log_level info)"
+
+args=(--quiet --fix --max-range 360
+    --device-type none
+    --net --net-bind-address 127.0.0.1
+    --net-ri-port 0 --net-ro-port 0 --net-sbs-port 0 --net-bo-port 0
+    --net-bi-port "${MAP_BEAST_PORT}"
+    --json-location-accuracy "$(option json_location_accuracy 1)"
+    --write-json "${MAP_JSON_DIR}")
+
+if [[ -s "${POSITION_FILE}" ]]; then
+    read -r latitude longitude < "${POSITION_FILE}"
+    args+=(--lat "${latitude}" --lon "${longitude}")
+fi
+
+bashio::log.info "Starting the map decoder (dump1090-fa without a receiver)"
+exec /usr/local/lib/piaware-app/run-decoder map "${args[@]}" 2>&1

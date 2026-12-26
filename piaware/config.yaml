@@ -1,10 +1,11 @@
 ---
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: PiAware
-version: "0.7.2"
+version: "0.8.0"
 slug: piaware
 description: >-
-  ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware map
+  ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware and
+  tar1090 maps
 url: "https://github.com/tedsluis/ha-app-piaware/tree/main/piaware"
 image: "ghcr.io/tedsluis/app-piaware"
 arch:
@@ -19,14 +20,14 @@ homeassistant_api: true
 ingress: true
 ingress_port: 8080
 panel_icon: mdi:airplane
-panel_title: SkyAware
+panel_title: PiAware
 ports:
   8081/tcp: null
   30005/tcp: null
   30105/tcp: null
   30003/tcp: null
 ports_description:
-  8081/tcp: SkyAware map and JSON without Home Assistant login
+  8081/tcp: The maps and JSON without Home Assistant login
   30005/tcp: Beast output of the decoder
   30105/tcp: Beast output of the MLAT results
   30003/tcp: BaseStation (SBS) output of the decoder
@@ -38,6 +39,7 @@ options:
   mlat_results: true
   json_location_accuracy: 1
   log_level: info
+  extra_sources: []
 schema:
   feeder_id: "match(^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$)?"
   latitude: "float(-90,90)?"
@@ -52,3 +54,7 @@ schema:
   mlat_results: bool
   json_location_accuracy: "int(0,2)"
   log_level: "list(trace|debug|info|notice|warning|error|fatal)"
+  extra_sources:
+    - host: str
+      port: "port?"
+      mlat_port: "port?"

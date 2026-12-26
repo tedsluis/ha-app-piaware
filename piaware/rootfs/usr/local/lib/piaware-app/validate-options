@@ -45,6 +45,54 @@ case "${receiver_type}" in
     *) problem "'receiver_type' must be 'rtlsdr' or 'external'" ;;
 esac
 
+# valid_host <value>: a host name, an IPv4 address or an IPv6 address, without a port
+valid_host() {
+    if [[ "$1" == *:* ]]; then
+        [[ "$1" =~ ^[0-9A-Fa-f:]+(%[A-Za-z0-9._-]+)?$ && "$1" == *:*:* ]]
+    else
+        [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]]
+    fi
+}
+
+# extra_sources: a list of {host, port, mlat_port}, for the map only
+if ! jq -e '(.extra_sources // []) | type == "array"' "${OPTIONS_FILE}" >/dev/null 2>&1; then
+    problem "'extra_sources' must be a list"
+else
+    count="$(jq -r '(.extra_sources // []) | length' "${OPTIONS_FILE}")"
+    if [[ "${count}" -gt "${MAX_EXTRA_SOURCES}" ]]; then
+        problem "'extra_sources' has ${count} entries; the most is ${MAX_EXTRA_SOURCES}"
+    fi
+    own_name="$(hostname 2>/dev/null || true)"
+    index=0
+    while IFS=$'\t' read -r kind host port mlat_port; do
+        index=$((index + 1))
+        where="'extra_sources' entry ${index}"
+        if [[ "${kind}" != "object" ]]; then
+            problem "${where} must have a 'host'"
+            continue
+        fi
+        if [[ "${host}" == "-" ]]; then
+            problem "${where} has no 'host'"
+        elif ! valid_host "${host}"; then
+            problem "${where}: 'host' is not a host name or address (the port goes in 'port')"
+        elif [[ "${host,,}" == "localhost" || "${host}" =~ ^127\. || "${host}" == "::1" \
+            || ( -n "${own_name}" && "${host,,}" == "${own_name,,}" ) ]]; then
+            problem "${where}: 'host' is this app itself; its own receiver is always on the map"
+        fi
+        for pair in "port:${port}" "mlat_port:${mlat_port}"; do
+            value="${pair#*:}"
+            if [[ "${value}" != "-" ]] && { ! is_integer "${value}" || ! in_range "${value}" 1 65535; }; then
+                problem "${where}: '${pair%%:*}' must be a number from 1 to 65535"
+            fi
+        done
+    done < <(jq -r '(.extra_sources // [])[]
+        | [type,
+           (if type == "object" then ((.host // "") | tostring | if . == "" then "-" else . end) else "-" end),
+           (if type == "object" then (.port // "-" | tostring) else "-" end),
+           (if type == "object" then (.mlat_port // "-" | tostring) else "-" end)]
+        | @tsv' "${OPTIONS_FILE}")
+fi
+
 feeder_id="$(option feeder_id)"
 if [[ -n "${feeder_id}" && ! "${feeder_id}" =~ ${UUID_REGEX} ]]; then
     problem "'feeder_id' is not a feeder ID (expected the form xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)"

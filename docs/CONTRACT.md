@@ -42,8 +42,8 @@ Supervisor discovery is described in section 5.
 - No authentication. Protection comes from the internal network.
 - All responses are `application/json`. The data endpoints send
   `Cache-Control: no-cache`, `/health` sends `no-store`.
-- The files under `/data/` are replaced atomically, so a response is never a
-  partial document.
+- The files under `/data/` and `/combined/data/` are replaced atomically, so a
+  response is never a partial document.
 - A file that does not exist yet gives 404. This happens for a few seconds
   after the app starts, and for `/status.json` until piaware has written it.
 - Poll `/data/aircraft.json` at most once a second (it changes once a second)
@@ -208,6 +208,34 @@ diagnostics.
 Fixtures: `status.json` (claimed, everything green), `status_unclaimed.json`,
 `status_offline.json` (no connection to FlightAware, no data from the decoder).
 
+### 3.6 `/combined/data/aircraft.json` and `/combined/data/receiver.json`
+
+Since app version 0.8.0. The same two documents as in 3.2 and 3.3, written by
+the map decoder: a second dump1090-fa without a radio that combines this
+receiver with the receivers the user listed in the option `extra_sources`.
+Without extra sources it holds the same aircraft as `/data/aircraft.json`.
+
+Differences with 3.3:
+
+- An aircraft that several receivers hear appears once. There is no field
+  that tells which receiver heard it.
+- `messages` counts what the map decoder took in, which is the sum of all
+  sources, and `rssi` is that of the message that arrived last, from whichever
+  receiver.
+- `mlat` can list fields for an aircraft that this receiver sees by ADS-B only,
+  when the MLAT results of another receiver are included.
+- `lat` and `lon` in `receiver.json` are the position of this receiver, also
+  for aircraft that only another receiver hears.
+
+`/combined/data/stats.json` exists as well, but its `local` block is empty (the
+map decoder has no radio); use 3.4 for statistics. `/health` and `/status.json`
+are about this receiver only: a map decoder that is down, or an extra source
+that is away, does not change them. To detect that, compare `now` in
+`/combined/data/aircraft.json` with the clock.
+
+Use `/data/` for sensors about this receiver, and `/combined/data/` to show or
+count everything the user receives.
+
 ## 4. Checking compatibility
 
 | Field | Where | Use |
@@ -245,6 +273,8 @@ This can be added without raising `contract_version`.
 - No write access and no commands.
 - No push: the integration polls.
 - No UAT (978 MHz) data.
+- The pages `/`, `/tar1090/` and `/skyaware/` and everything below them, except
+  the paths in section 3, are for people and can change with any version.
 - The Beast, SBS and MLAT result ports (30005, 30003, 30105) are raw data
   streams for other programs, not part of this contract.
 

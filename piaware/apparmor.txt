@@ -117,8 +117,10 @@ profile piaware flags=(attach_disconnected,mediate_deleted) {
     /usr/share/zoneinfo/{,**} r,
     /usr/share/dump1090-fa/{,**} r,
 
-    # The JSON for the web server
+    # The JSON for the web server: of the receiving decoder, and of the map
+    # decoder that combines the sources
     /tmp/dump1090-fa/{,**} rw,
+    /tmp/combined/{,**} rw,
 
     # The RTL-SDR stick, found through sysfs and the udev database of the host
     /dev/ r,

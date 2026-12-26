@@ -153,3 +153,58 @@ no_secrets_in_log() {
         fail "the log contains a full UUID"
     fi
 }
+
+# --- Beast test sources ---------------------------------------------------------
+# Well-known DF17 frames with a valid CRC, one aircraft each
+FRAME_IDENT="8D4840D6202CC371C32CE0576098"      # 4840d6, call sign
+FRAME_POSITION="8D40621D58C382D690C8AC2863A7"   # 40621d, position
+FRAME_VELOCITY="8D485020994409940838175B284F"   # 485020, speed and track
+
+# start_beast_source <name> <ip> <port>=<kind>:<frame> ...
+# A container that serves Beast frames on each port, like the Beast output of a
+# decoder. Kind "adsb" gives an ordinary timestamp, "mlat" the timestamp that
+# marks a frame as an MLAT result.
+start_beast_source() {
+    local name="$1" ip="$2" listeners="" spec
+    shift 2
+    cat > "${WORK}/beast-serve.sh" <<'SERVE'
+#!/bin/bash
+# beast-serve.sh <adsb|mlat> <frame hex>: write the frame twice a second
+case "$1" in
+    mlat) stamp='\xff\x00\x4d\x4c\x41\x54' ;;
+    *) stamp='\x00\x00\x00\x00\x00\x01' ;;
+esac
+frame="$(sed 's/../\\x&/g' <<<"$2")"
+while printf "\\x1a3${stamp}\\x80${frame}"; do
+    sleep 0.5
+done
+SERVE
+    chmod 755 "${WORK}/beast-serve.sh"
+    for spec in "$@"; do
+        local port="${spec%%=*}" rest="${spec#*=}"
+        listeners+="socat TCP-LISTEN:${port},fork,reuseaddr 'EXEC:/serve.sh ${rest%%:*} ${rest#*:}' & "
+    done
+    "${ENGINE}" rm -f "${name}" >/dev/null 2>&1 || true
+    "${ENGINE}" run -d --name "${name}" --platform "linux/${ARCH}" \
+        --network "${NETWORK}:ip=${ip}" --stop-timeout 1 \
+        -v "${WORK}/beast-serve.sh:/serve.sh:ro,z" --entrypoint /bin/bash "${IMAGE}" \
+        -c "${listeners} wait" >/dev/null
+}
+
+# aircraft <url> [max seen]: the sorted hex codes in an aircraft.json, on one
+# line; with a second argument only those seen in the last so many seconds
+aircraft() {
+    http_body 172.30.32.20 "$1" \
+        | jq -r --argjson max "${2:-1000}" '[.aircraft[] | select(.seen < $max) | .hex] | sort | join(" ")' 2>/dev/null || true
+}
+
+# wait_for_aircraft <url> <expected hex codes> <seconds> [max seen]
+wait_for_aircraft() {
+    local got=""
+    for _ in $(seq 1 "$3"); do
+        got="$(aircraft "$1" "${4:-1000}")"
+        [[ "${got}" == "$2" ]] && return 0
+        sleep 1
+    done
+    fail "$1 has '${got}', expected '$2'"
+}
