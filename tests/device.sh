@@ -45,6 +45,7 @@ table="$(in_app bash -c '
     for d in /proc/[0-9]*; do
         line="$(tr "\0" " " < "$d/cmdline" 2>/dev/null)"
         case "${line}" in
+            /usr/bin/dump1090-fa*/tmp/combined*) name=mapdecoder ;;
             /usr/bin/dump1090-fa*) name=decoder ;;
             /usr/bin/piaware*) name=piaware ;;
             /usr/sbin/lighttpd*) name=lighttpd ;;
@@ -62,6 +63,12 @@ if [[ "${receiver}" == "rtlsdr" ]]; then
 else
     check "the decoder is not root (external receiver)" '[[ "$(row decoder | cut -d" " -f2)" != "0" ]]'
 fi
+check "the map decoder is in the child profile, enforced" \
+    '[[ "$(row mapdecoder)" == *" ${SLUG}//decoder (enforce)" ]]'
+check "the map decoder is not root and has no capabilities" \
+    '[[ "$(row mapdecoder | cut -d" " -f2)" != "0" && "$(row mapdecoder | cut -d" " -f3)" == "0000000000000000" ]]'
+check "the map decoder listens on 127.0.0.1 only" \
+    '[[ "$(in_app grep -c -i "^ *[0-9]*: 0100007F:7A1C .* 0A " /proc/net/tcp)" == "1" && "$(in_app grep -c -i "^ *[0-9]*: 00000000:7A1C " /proc/net/tcp)" == "0" ]]'
 check "piaware is not root and has no capabilities" \
     '[[ "$(row piaware | cut -d" " -f2)" != "0" && "$(row piaware | cut -d" " -f3)" == "0000000000000000" ]]'
 check "piaware is in the main profile, enforced" '[[ "$(row piaware)" == *" ${SLUG} (enforce)" ]]'
@@ -81,6 +88,9 @@ check "messages are coming in (${first} -> ${second} in 10 seconds)" '[[ "${seco
 status="$(in_app curl -s -m 5 localhost:8081/status.json)"
 check "piaware is connected to FlightAware" '[[ "$(jq -r .piaware.status <<<"${status}")" == "green" ]]'
 check "the radio is green" '[[ "$(jq -r .radio.status <<<"${status}")" == "green" ]]'
+check "the map shows at least the aircraft of this receiver" \
+    '[[ "$(in_app curl -s -m 5 localhost:8081/combined/data/aircraft.json | jq ".aircraft | length")" -ge "$(in_app curl -s -m 5 localhost:8081/data/aircraft.json | jq "[.aircraft[] | select(.seen < 15)] | length")" ]]'
+check "tar1090 writes its history" '[[ -n "$(in_app find /tmp/tar1090 -name "chunk_*.gz" -mmin -5 | head -n 1)" ]]'
 echo "  info  MLAT: $(jq -r '.mlat.status + " - " + .mlat.message' <<<"${status}")"
 
 if [[ "${DENY}" == "1" ]]; then
@@ -89,7 +99,7 @@ if [[ "${DENY}" == "1" ]]; then
     # Each line: the answer the profile must give, a name, a command
     # The JSON directory is made by the app before the decoder starts; here a
     # tmpfs stands in for it, because the profile does not allow running mkdir
-    result="$(docker run --rm --network none --tmpfs /tmp/dump1090-fa \
+    result="$(docker run --rm --network none --tmpfs /tmp/dump1090-fa --tmpfs /tmp/combined --tmpfs /tmp/tar1090 \
         --security-opt "apparmor=${SLUG}//decoder" \
         --entrypoint /bin/bash "${image}" -c '
         try() {
@@ -110,7 +120,9 @@ if [[ "${DENY}" == "1" ]]; then
         try denied  "run piaware-config"            "/usr/bin/piaware-config -showall"
         try denied  "run mkdir"                     "/usr/bin/mkdir /tmp/dump1090-fa/d"
         try allowed "read /etc/passwd"              "read -r l < /etc/passwd"
+        try denied  "write the tar1090 directory"   "echo x > /tmp/tar1090/x"
         try allowed "write its JSON directory"      "echo x > /tmp/dump1090-fa/x"
+        try allowed "write the map JSON directory"  "echo x > /tmp/combined/x"
         ' 2>&1)"
     echo "${result}"
     grep -q "^  ok " <<<"${result}" || bad "the throw-away container gave no result"
