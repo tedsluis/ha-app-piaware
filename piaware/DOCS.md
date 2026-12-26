@@ -38,6 +38,10 @@ been used with a stick.
 6. Open **PiAware** in the sidebar. Aircraft appear within a minute when
    there is traffic in range.
 
+If the sidebar still says SkyAware after an update from a version before 0.8.0,
+switch **Show in sidebar** off and on again on the page of the app; nothing
+restarts.
+
 The page in the sidebar has two maps:
 
 - **All receivers** is tar1090. It shows this receiver and, if you added any,

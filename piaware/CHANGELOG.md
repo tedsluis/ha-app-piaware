@@ -15,6 +15,9 @@ Other receivers on the same map, and tar1090.
   `/combined/data/aircraft.json` with the aircraft of all receivers.
 - Existing installations need no action. Without `extra_sources` both maps show
   this receiver.
+- After the update the sidebar may still say SkyAware: Home Assistant reads the
+  name of the page only when the app is installed or when **Show in sidebar**
+  changes. Switch **Show in sidebar** off and on again; nothing restarts.
 - Bundled: tar1090 3.14.1828 (commit `dd49852`).
 
 ## 0.7.2
