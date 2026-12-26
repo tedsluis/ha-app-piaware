@@ -273,7 +273,7 @@ This can be added without raising `contract_version`.
 - No write access and no commands.
 - No push: the integration polls.
 - No UAT (978 MHz) data.
-- The pages `/`, `/tar1090/` and `/skyaware/` and everything below them, except
+- The pages `/`, `/tar1090/`, `/skyaware/` and `/graphs1090/` and everything below them, except
   the paths in section 3, are for people and can change with any version.
 - The Beast, SBS and MLAT result ports (30005, 30003, 30105) are raw data
   streams for other programs, not part of this contract.

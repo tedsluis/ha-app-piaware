@@ -35,6 +35,18 @@ chmod 755 "${STATUS_DIR}" "${JSON_DIR}" "${MAP_JSON_DIR}" "${TAR1090_RUN_DIR}"
 chown -h dump1090 "${MAP_JSON_DIR}"
 chown -h tar1090 "${TAR1090_RUN_DIR}"
 
+# graphs1090: its scripts use fixed paths in /run, which are links to /tmp here,
+# and change their page at start-up, so the page is a copy in /tmp. The stored
+# database belongs to the user of the graphs, also after a restore.
+mkdir -p "${GRAPHS_DB_DIR}" "${GRAPHS_PNG_DIR}" "${GRAPHS_HTML_DIR}" "${GRAPHS_CACHE_DIR}" "${GRAPHS_STORE_DIR}"
+cp -R /usr/local/share/graphs1090/html.dist/. "${GRAPHS_HTML_DIR}/"
+chown -R -h graphs1090 "${GRAPHS_DB_DIR}" "${GRAPHS_PNG_DIR}" "${GRAPHS_HTML_DIR}" "${GRAPHS_CACHE_DIR}" \
+    "${GRAPHS_STORE_DIR}"
+chmod 755 "${GRAPHS_DB_DIR}" "${GRAPHS_PNG_DIR}" "${GRAPHS_HTML_DIR}"
+chmod 700 "${GRAPHS_STORE_DIR}"
+ln -sfn "${GRAPHS_DB_DIR}" /run/collectd
+ln -sfn "${GRAPHS_PNG_DIR}" /run/graphs1090
+
 # --- receiver position --------------------------------------------------------
 # Order: the options, Home Assistant, the location FlightAware sent earlier.
 # The position itself is never logged.

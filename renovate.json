@@ -59,7 +59,7 @@
       "groupName": "FlightAware piaware and dump1090-fa"
     },
     {
-      "description": "tar1090 has no releases and changes almost daily: follow its branch once a month",
+      "description": "tar1090, its aircraft database and graphs1090 have no releases and change often: follow their branches once a month",
       "matchDatasources": ["git-refs"],
       "schedule": ["on the first day of the month"]
     },

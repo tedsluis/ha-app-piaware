@@ -1,0 +1,17 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# graphs1090: draws the graphs from the database of collectd, the short periods
+# every few minutes and the long ones less often.
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+
+bashio::log.level "$(option log_level info)"
+bashio::log.info "Starting graphs1090"
+
+# rrdtool looks for fonts through fontconfig, which wants a cache it can write
+export HOME="${GRAPHS_CACHE_DIR}" XDG_CACHE_HOME="${GRAPHS_CACHE_DIR}"
+
+cd /
+exec s6-setuidgid graphs1090 /bin/bash /usr/share/graphs1090/service-graphs1090.sh 2>&1

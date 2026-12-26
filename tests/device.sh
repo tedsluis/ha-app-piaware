@@ -91,6 +91,15 @@ check "the radio is green" '[[ "$(jq -r .radio.status <<<"${status}")" == "green
 check "the map shows at least the aircraft of this receiver" \
     '[[ "$(in_app curl -s -m 5 localhost:8081/combined/data/aircraft.json | jq ".aircraft | length")" -ge "$(in_app curl -s -m 5 localhost:8081/data/aircraft.json | jq "[.aircraft[] | select(.seen < 15)] | length")" ]]'
 check "tar1090 writes its history" '[[ -n "$(in_app find /tmp/tar1090 -name "chunk_*.gz" -mmin -5 | head -n 1)" ]]'
+check "collectd runs as its own user" \
+    '[[ "$(in_app bash -c "stat -c %U /proc/\$(cat /tmp/collectd/collectd.pid)")" == "graphs1090" ]]'
+check "the statistics are stored (at least 30 rrd files)" \
+    '[[ "$(in_app find /tmp/collectd/localhost -name "*.rrd" | wc -l)" -ge 30 ]]'
+check "a graph was drawn in the last ten minutes" \
+    '[[ -n "$(in_app find /tmp/graphs1090 -name "*-2h.png" -mmin -10 | head -n 1)" ]]'
+check "the temperature of the system is recorded" \
+    'in_app test -s /tmp/collectd/localhost/table-localhost/gauge-cpu_temp.rrd'
+echo "  info  graphs stored in /data: $(in_app bash -c 'du -sh /data/graphs1090 2>/dev/null | cut -f1')"
 echo "  info  MLAT: $(jq -r '.mlat.status + " - " + .mlat.message' <<<"${status}")"
 
 if [[ "${DENY}" == "1" ]]; then

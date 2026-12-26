@@ -1,0 +1,25 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# collectd: stores the statistics of the receiving decoder and of the system
+# every minute, for the graphs. The database lives in memory; the copy in /data
+# is read here and written when the service stops and once an hour.
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+
+bashio::log.level "$(option log_level info)"
+bashio::log.info "Starting collectd (the statistics for the graphs)"
+
+cd /
+if ! out="$(s6-setuidgid graphs1090 /bin/bash /usr/share/graphs1090/readback.sh 2>&1)"; then
+    bashio::log.warning "Graphs: the stored statistics in ${GRAPHS_STORE_DIR} cannot be read; no statistics are collected, so that nothing is overwritten"
+    while IFS= read -r line; do bashio::log.warning "Graphs: ${line}"; done <<<"${out}"
+    exit 1
+fi
+if grep -q "was successful" <<<"${out}"; then
+    bashio::log.info "Graphs: continuing with the statistics stored in ${GRAPHS_STORE_DIR}"
+else
+    bashio::log.info "Graphs: no stored statistics, starting with empty graphs"
+fi
+exec s6-setuidgid graphs1090 /usr/sbin/collectd -f -C /etc/piaware-app/collectd.conf 2>&1

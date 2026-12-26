@@ -1,7 +1,7 @@
 ---
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: PiAware
-version: "0.8.0"
+version: "0.9.0"
 slug: piaware
 description: >-
   ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware and

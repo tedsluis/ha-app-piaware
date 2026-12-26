@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.0
+
+Graphs, and aircraft types on the map.
+
+- New page **Graphs** in the sidebar page (graphs1090): messages, aircraft,
+  range and signal of this receiver and the load of the system, from two hours
+  to years back. On port 8081 it is at `/graphs1090/`.
+- The statistics are kept in memory and written to the data of the app when it
+  stops and once an hour. A backup of the app holds the graphs.
+- The tar1090 map shows aircraft types and registrations: its aircraft
+  database is now in the image.
+- Existing installations need no action. The image is about 35 MB larger and
+  the app uses about 65 MB more memory.
+- Bundled: graphs1090 (commit `2f96314`), tar1090-db (commit `cc884bf`),
+  collectd and rrdtool from Debian.
+
 ## 0.8.0
 
 Other receivers on the same map, and tar1090.

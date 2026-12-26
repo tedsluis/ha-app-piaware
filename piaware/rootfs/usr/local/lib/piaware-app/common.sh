@@ -14,6 +14,13 @@ export MAP_JSON_DIR="/tmp/combined"
 export MAP_BEAST_PORT=31004
 export TAR1090_RUN_DIR="/tmp/tar1090"
 export MAX_EXTRA_SOURCES=8
+# graphs1090: the database in memory, the drawn graphs, the page, and the
+# compressed copy of the database that survives a restart
+export GRAPHS_DB_DIR="/tmp/collectd"
+export GRAPHS_PNG_DIR="/tmp/graphs1090"
+export GRAPHS_HTML_DIR="/tmp/graphs1090-html"
+export GRAPHS_CACHE_DIR="/tmp/graphs1090-cache"
+export GRAPHS_STORE_DIR="/data/graphs1090"
 export UUID_REGEX='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 
 # option <name> [default]: value from options.json; missing, null and "" give the default.

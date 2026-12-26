@@ -12,6 +12,7 @@ Assistant into an ADS-B receiver:
   takes part in multilateration (MLAT).
 - The map is in the Home Assistant sidebar: **tar1090**, and **SkyAware** for
   FlightAware's own view of the receiver.
+- **graphs1090** draws how the receiver performs over hours, days and years.
 - Other receivers on your network can be added to the tar1090 map, for one
   picture of everything you receive. Each receiver keeps feeding by itself.
 - The local JSON (`aircraft.json`, `stats.json`, `/health`) is available to

@@ -30,6 +30,12 @@ ARG MLAT_CLIENT_COMMIT=fe70767be859100176983b948140046b6ecdd34a
 # its master branch, which Renovate moves forward once a month.
 # renovate: datasource=git-refs packageName=https://github.com/wiedehopf/tar1090 branch=master
 ARG TAR1090_COMMIT=dd4985207b3b27d587d51ac06c2d0701567ba3cc
+# The aircraft database of tar1090: registration and type for the list on the map
+# renovate: datasource=git-refs packageName=https://github.com/wiedehopf/tar1090-db branch=master
+ARG TAR1090_DB_COMMIT=cc884bfa3a58e2b75bb598e7b6d20152c00b94b1
+# graphs1090, the performance graphs; no releases either
+# renovate: datasource=git-refs packageName=https://github.com/wiedehopf/graphs1090 branch=master
+ARG GRAPHS1090_COMMIT=2f9631489b8686773d62037159003ee283465940
 
 # ------------------------------------------------------------------------------
 # Common base
@@ -144,6 +150,8 @@ ARG TARGETARCH
 ARG PIAWARE_VERSION
 ARG DUMP1090_VERSION
 ARG TAR1090_COMMIT
+ARG TAR1090_DB_COMMIT
+ARG GRAPHS1090_COMMIT
 ARG FLIGHTAWARE_APT_REPOSITORY_VERSION=1.3
 ARG FLIGHTAWARE_APT_REPOSITORY_SHA256=20bdb73536845d9d95bc4659973e7ed07bc0fbdda7491045b82a66d5361046cc
 ARG FLIGHTAWARE_APT_URL=https://www.flightaware.com/adsb/piaware/files/packages
@@ -171,9 +179,13 @@ RUN \
             ;; \
         *) echo "Unsupported TARGETARCH: ${TARGETARCH}" && exit 1 ;; \
     esac \
-    # procps: tar1090.sh stops its helpers with pkill
+    # procps: tar1090.sh and graphs1090 stop their helpers with pkill
+    # collectd-core, rrdtool and a font: the graphs
     && apt-get install -y --no-install-recommends \
+        collectd-core \
+        fonts-dejavu-core \
         procps \
+        rrdtool \
         rtl-sdr \
         socat \
     # piaware looks for init scripts to restart the decoder; there must be none
@@ -204,7 +216,57 @@ RUN \
     # the page must not ask for anything by an absolute path, which breaks behind ingress
     && ! grep -En "(src|href)=\"/[A-Za-z0-9]" /usr/local/share/tar1090/html/index.html \
     && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin tar1090 \
-    && rm -rf /tmp/tar1090
+    && rm -rf /tmp/tar1090 \
+    # The aircraft database: compressed files in a folder named after its
+    # commit, so that a browser never mixes two versions
+    && mkdir -p /tmp/tar1090-db \
+    && curl -sSLf "https://github.com/wiedehopf/tar1090-db/archive/${TAR1090_DB_COMMIT}.tar.gz" \
+        | tar -xz --strip-components=1 -C /tmp/tar1090-db \
+    && [ -s /tmp/tar1090-db/db/ranges.js ] \
+    && cp -R /tmp/tar1090-db/db "/usr/local/share/tar1090/html/db-${TAR1090_DB_COMMIT:0:8}" \
+    && [ "$(grep -c 'let databaseFolder = "db2";' /usr/local/share/tar1090/html/index.html)" = "1" ] \
+    && sed -i "s|let databaseFolder = \"db2\";|let databaseFolder = \"db-${TAR1090_DB_COMMIT:0:8}\";|" \
+        /usr/local/share/tar1090/html/index.html \
+    && rm -rf /tmp/tar1090-db
+
+# graphs1090: collectd stores the statistics of the receiving decoder and of the
+# system, a script draws them. Its scripts expect fixed paths:
+#   /usr/share/graphs1090       the scripts (a link; the files are in /usr/local)
+#   /usr/share/graphs1090/html  the page, changed at start-up: a link to /tmp
+#   /var/lib/collectd/rrd       the stored database: a link to /data/graphs1090
+#   /run/collectd, /run/graphs1090   links to /tmp, made at start-up
+RUN \
+    mkdir -p /tmp/graphs1090 /usr/local/share/graphs1090 /var/lib/collectd /etc/piaware-app \
+    && curl -sSLf "https://github.com/wiedehopf/graphs1090/archive/${GRAPHS1090_COMMIT}.tar.gz" \
+        | tar -xz --strip-components=1 -C /tmp/graphs1090 \
+    && for file in html dump1090.py system_stats.py dump1090.db graphs1090.sh boot.sh \
+        service-graphs1090.sh readback.sh writeback.sh scatter.sh LICENSE version; do \
+        cp -R "/tmp/graphs1090/${file}" /usr/local/share/graphs1090/ || exit 1; \
+    done \
+    && echo "${GRAPHS1090_COMMIT}" > /usr/local/share/graphs1090/commit \
+    # its settings name the database on disk; here it is the one in memory
+    && [ "$(grep -c '^DB=/var/lib/collectd/rrd$' /tmp/graphs1090/default)" = "1" ] \
+    && sed 's|^DB=/var/lib/collectd/rrd$|DB=/run/collectd|' /tmp/graphs1090/default > /etc/default/graphs1090 \
+    && ln -s /usr/local/share/graphs1090 /usr/share/graphs1090 \
+    && mv /usr/local/share/graphs1090/html /usr/local/share/graphs1090/html.dist \
+    && ln -s /tmp/graphs1090-html /usr/local/share/graphs1090/html \
+    && mkdir /usr/local/share/graphs1090/data-symlink \
+    && ln -s /tmp/dump1090-fa /usr/local/share/graphs1090/data-symlink/data \
+    && rm -rf /var/lib/collectd/rrd \
+    && ln -s /data/graphs1090 /var/lib/collectd/rrd \
+    # the page must not ask for anything by an absolute path, which breaks behind ingress
+    && ! grep -En "(src|href)=\"/[A-Za-z0-9]" /usr/local/share/graphs1090/html.dist/index.html \
+    # collectd: log to the container log, keep the database in memory (written
+    # to /data by the app), no Airspy
+    && [ "$(grep -c -E '^LoadPlugin syslog$|^<Plugin syslog>$|DataDir "/var/lib/collectd/rrd"|URL_AIRSPY|^Hostname "localhost"$' /tmp/graphs1090/collectd.conf)" = "5" ] \
+    && sed -e 's|^LoadPlugin syslog$|LoadPlugin logfile|' \
+        -e 's|^<Plugin syslog>$|<Plugin logfile>\n    File STDOUT\n    Timestamp false|' \
+        -e 's|DataDir "/var/lib/collectd/rrd"|DataDir "/run/collectd"|' \
+        -e '/URL_AIRSPY/d' \
+        -e 's|^Hostname "localhost"$|&\nPIDFile "/tmp/collectd/collectd.pid"|' \
+        /tmp/graphs1090/collectd.conf > /etc/piaware-app/collectd.conf \
+    && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin graphs1090 \
+    && rm -rf /tmp/graphs1090
 
 # Services, scripts and configuration
 COPY rootfs /
@@ -219,6 +281,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=2 \
 
 LABEL \
     org.opencontainers.image.title="Home Assistant App: PiAware" \
-    org.opencontainers.image.description="ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware and tar1090 maps." \
+    org.opencontainers.image.description="ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware and tar1090 maps and graphs1090." \
     org.opencontainers.image.source="https://github.com/tedsluis/ha-app-piaware" \
     org.opencontainers.image.licenses="MIT"

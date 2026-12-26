@@ -420,3 +420,54 @@ MLAT positions of both.
 
 Not yet shown, and needed before a release: the AppArmor profile with the new services
 on a real installation (`tests/device.sh`), and the pages behind ingress in a browser.
+
+## D30. Graphs: graphs1090 — decided (2026-12-26)
+
+Approved by the owner with the plan for two receivers (B3, B6). The exception of D27
+also covers graphs1090 (MIT): pinned to a commit, followed by Renovate once a month.
+
+- **What it measures.** The receiving decoder (`/tmp/dump1090-fa`), not the map decoder:
+  the graphs are about this receiver and its antenna. Shown on the workstation: on the
+  map decoder the range and signal graphs mean nothing.
+- **Unchanged upstream scripts.** They expect fixed paths, which the image provides as
+  links: `/usr/share/graphs1090` (the files are in `/usr/local/share`, where the
+  AppArmor profile allows running), its `html` (changed at start-up by `boot.sh`, so a
+  copy in `/tmp`), `/run/collectd` and `/run/graphs1090` (in `/tmp`), and
+  `/var/lib/collectd/rrd` (`/data/graphs1090`). `collectd.conf` and the settings file
+  are made from upstream's at build time with checked replacements, so that an update
+  that changes them stops the build instead of going unnoticed.
+- **Database in memory, copy in /data.** collectd writes about 40 files every minute.
+  They live in `/tmp` (tmpfs, about 25 MB). Upstream's `readback.sh` reads the copy at
+  start-up; `writeback.sh` writes it when collectd stops and once an hour (service
+  `graphs-save`): one compressed file, written next to the old one and renamed. Not
+  written every minute: many installations run from a memory card.
+- **A copy that cannot be read is never overwritten.** `writeback.sh` refuses when the
+  read at start-up did not finish, and collectd is not started in that case.
+- **User.** collectd and the drawing script run as `graphs1090`, without capabilities;
+  `/data/graphs1090` is private to that user. The ownership is set again at every
+  start, because a restore keeps numeric ids and an update of the image may shift them.
+- **No options.** Units, colours and sizes are upstream's defaults. An option per
+  setting is not worth the support; asked for later, it can be added without breaking.
+- **System graphs** show the host, as far as the container sees it (`/proc`, `/sys`).
+
+Cost, measured on amd64: image +33 MB, collectd about 40 MB resident, 25 MB tmpfs.
+To be measured on the Yellow.
+
+## D31. Backup mode with the graphs — decided (2026-12-26), replaces the reason of D11
+
+`backup: hot` stays. `/data/graphs1090` only ever holds complete files: the database is
+written under a temporary name and renamed. A backup made while the app runs therefore
+holds a consistent copy, at most an hour old. A cold backup would stop the feed for the
+duration of every backup to gain that hour.
+
+## D32. The aircraft database of tar1090 — decided (2026-12-26)
+
+Approved by the owner (B5). `tar1090-db` is pinned to a commit and copied into the
+tar1090 page as `db-<commit>`; the files are stored compressed and served with
+`Content-Encoding: gzip`. 7 MB.
+
+Open point: the repository states no licence. The data is the aircraft database
+maintained by Mictronics, and tar1090's own installer downloads it for every user.
+`DOCS.md` names the source. If the owner of the data objects, or the owner of this app
+prefers not to redistribute it, remove the step from the `Dockerfile`; tar1090 then
+works as in 0.8.0, without types.

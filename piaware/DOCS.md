@@ -3,7 +3,7 @@
 Receives ADS-B on 1090 MHz with an RTL-SDR stick (dump1090-fa 11.1), sends the
 data to FlightAware (piaware 11.1) and shows the aircraft on a map in the
 sidebar: tar1090, which can also show other receivers on your network, and
-SkyAware.
+SkyAware. Graphs (graphs1090) show how the receiver performs over time.
 
 **Status: experimental.** Tested on a Home Assistant Yellow (aarch64) with one
 RTL-SDR stick. The amd64 image passes the same automated tests, but has not
@@ -42,7 +42,7 @@ If the sidebar still says SkyAware after an update from a version before 0.8.0,
 switch **Show in sidebar** off and on again on the page of the app; nothing
 restarts.
 
-The page in the sidebar has two maps:
+The page in the sidebar has two maps and the graphs:
 
 - **All receivers** is tar1090. It shows this receiver and, if you added any,
   the extra receivers (see "More receivers on one map"), with the tracks of
@@ -50,6 +50,9 @@ The page in the sidebar has two maps:
 - **This receiver** is SkyAware, the map as FlightAware makes it, with the
   state of the connection to FlightAware and of MLAT, and the button to claim
   the feeder.
+- **Graphs** is graphs1090: messages, aircraft, range and signal of this
+  receiver, and the load, memory, temperature, disk and network of the system,
+  from two hours to years back. See "Graphs".
 
 ## Claiming the feeder at FlightAware
 
@@ -192,6 +195,29 @@ and the app picks the source up again within half a minute after it returns.
 Distances and range rings on the map are measured from the position of this
 receiver.
 
+## Graphs
+
+The graphs are about this receiver only, not about the extra receivers on the
+map. They need no settings. The first values appear a few minutes after the
+first start; the longer periods fill up with time.
+
+- The statistics are kept in memory, about 25 MB, and are written to the data
+  of the app when the app stops and once an hour, as one compressed file of at
+  most a few MB. A power failure therefore costs at most an hour of graphs,
+  and a memory card is not written to every minute.
+- A backup of the app holds the graphs. It can be made while the app runs.
+- Older copies (`auto-backup-...`, one per week, removed after 60 days) are
+  kept next to the current file. If the current file cannot be read at
+  start-up, the app uses the copy of this or last week. If nothing can be read
+  while there is data, it collects no statistics rather than overwrite them,
+  and says so in the log; the receiver keeps working.
+- The system graphs show the whole machine, not only this app. The disk graph
+  needs a disk with a usual name (`mmcblk0`, `sda`, `nvme0n1`); the temperature
+  graph needs `/sys/class/thermal/thermal_zone0`.
+- To start again with empty graphs: stop the app, remove the folder
+  `graphs1090` from the data of the app (for example by removing and
+  installing the app, which also removes the feeder ID; note it first).
+
 ## Watchdog
 
 Switch on **Watchdog** on the Info tab. Home Assistant then restarts the app
@@ -266,8 +292,12 @@ to make before the update.
 - 1090 MHz only: no UAT (978 MHz), no second stick, no bias tee switch.
 - tar1090 runs on dump1090-fa. Its history of several days and its heatmap
   need another decoder (readsb) and are not available; the tracks of the last
-  hours are, and they start again when the app restarts. Aircraft types and
-  most registrations are not shown: the aircraft database is not in the image.
+  hours are, and they start again when the app restarts.
+- Aircraft types and registrations on the tar1090 map come from a database in
+  the image. It is as old as the version of the app; new aircraft show up
+  without type until an update.
+- The graphs have no settings: units (nautical miles, Celsius) and colours are
+  the defaults of graphs1090.
 - piaware cannot update or restart itself here; updates come as a new version
   of the app.
 - A changed position at FlightAware is picked up at the next start of the app.
@@ -319,6 +349,10 @@ software of others, unchanged except where noted:
 | tcllauncher 1.10 (in piaware) | BSD-3-Clause | <https://github.com/flightaware/tcllauncher> |
 | rtl-sdr and librtlsdr | GPL-2.0-or-later | Debian package `rtl-sdr` |
 | tar1090 (a commit of its master branch, see the `Dockerfile`) | GPL-2.0-or-later, bundled libraries under their own licences | <https://github.com/wiedehopf/tar1090> |
+| tar1090-db (a commit, see the `Dockerfile`): the aircraft database for tar1090 | no licence stated in its repository; the data is maintained by Mictronics | <https://github.com/wiedehopf/tar1090-db>, <https://www.mictronics.de/aircraft-database/> |
+| graphs1090 (a commit of its master branch, see the `Dockerfile`) | MIT | <https://github.com/wiedehopf/graphs1090> |
+| collectd, rrdtool | GPL-2.0, GPL-2.0-or-later | Debian packages `collectd-core`, `rrdtool` |
+| DejaVu fonts | Bitstream Vera licence | Debian package `fonts-dejavu-core` |
 | lighttpd | BSD-3-Clause | Debian package `lighttpd` |
 | procps | GPL-2.0-or-later, LGPL-2.1-or-later | Debian package `procps` |
 | socat | GPL-2.0 | Debian package `socat` |
@@ -326,7 +360,8 @@ software of others, unchanged except where noted:
 | Debian 13 (trixie) | various | <https://www.debian.org> |
 
 The licence texts are in the image under `/usr/share/doc/<package>/copyright`;
-that of tar1090 is `/usr/local/share/tar1090/LICENSE`.
+those of tar1090 and graphs1090 are `/usr/local/share/tar1090/LICENSE` and
+`/usr/local/share/graphs1090/LICENSE`.
 
 On aarch64 the FlightAware packages come from FlightAware's own package
 repository; on amd64 they are built from the same source tags by

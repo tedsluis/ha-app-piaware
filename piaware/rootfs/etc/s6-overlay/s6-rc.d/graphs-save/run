@@ -1,0 +1,21 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# graphs-save: once an hour writes the database of the graphs from memory to
+# /data, as one compressed file that replaces the previous one in one step. A
+# power failure costs at most an hour of graphs, and a backup of the app made
+# while it runs holds a complete file.
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+
+bashio::log.level "$(option log_level info)"
+
+cd /
+while :; do
+    sleep 3600 &
+    wait $!
+    if ! out="$(s6-setuidgid graphs1090 /bin/bash /usr/share/graphs1090/writeback.sh 2>&1)"; then
+        bashio::log.warning "Graphs: the statistics could not be saved to ${GRAPHS_STORE_DIR}: $(tail -n 1 <<<"${out}")"
+    fi
+done

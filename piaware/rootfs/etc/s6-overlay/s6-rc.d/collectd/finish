@@ -1,0 +1,26 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# collectd only serves the graphs. The database is written to /data whenever it
+# stops. When it fails it is restarted after a pause; the app keeps receiving
+# and feeding.
+# Arguments from s6: the exit code (256 when killed by a signal) and the signal.
+# ==============================================================================
+readonly EXIT_CODE="${1}"
+readonly SIGNAL="${2:-0}"
+
+# Refuses by itself when the stored database was not read at start-up
+s6-setuidgid graphs1090 /bin/bash /usr/share/graphs1090/writeback.sh >/dev/null 2>&1 || true
+
+if [[ "${EXIT_CODE}" -eq 0 ]]; then
+    exit 0
+fi
+if [[ "${EXIT_CODE}" -eq 256 ]]; then
+    if [[ "${SIGNAL}" -eq 1 || "${SIGNAL}" -eq 2 || "${SIGNAL}" -eq 15 ]]; then
+        exit 0
+    fi
+    bashio::log.warning "collectd was killed by signal ${SIGNAL}, restarting in 60 seconds"
+else
+    bashio::log.warning "collectd exited with code ${EXIT_CODE}, restarting in 60 seconds"
+fi
+sleep 60
