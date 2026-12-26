@@ -59,3 +59,16 @@ socat_source() {
         printf 'TCP:%s:%s' "$1" "$2"
     fi
 }
+
+# wait_for_port <port> <seconds>: the services are started in order, but a
+# decoder needs a moment before it listens; without this wait every start
+# would log a refused connection
+wait_for_port() {
+    for _ in $(seq 1 "$2"); do
+        if (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then
+            return 0
+        fi
+        sleep 1
+    done
+    return 0
+}

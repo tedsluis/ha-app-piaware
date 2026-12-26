@@ -30,6 +30,7 @@ if [[ "${host}" == *:* ]]; then
     source_address="TCP6:[${host}]:${port}"
 fi
 
+wait_for_port "${BEAST_INPUT_PORT}" 15
 bashio::log.info "Relaying Beast data from ${host}:${port}"
 while true; do
     if s6-setuidgid nobody socat -u "${source_address},connect-timeout=10,keepalive" \
