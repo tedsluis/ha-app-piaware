@@ -21,7 +21,12 @@ or supported by FlightAware.
 - The local JSON (`aircraft.json`, `stats.json`, `/health`) is available to
   Home Assistant and other apps; see [docs/CONTRACT.md](docs/CONTRACT.md).
 
-![The SkyAware map in the Home Assistant sidebar](docs/screenshot.jpg)
+![The tar1090 map with all receivers in the Home Assistant sidebar](docs/screenshot.jpg)
+
+The tabs on top switch between the map of all receivers, SkyAware for this
+receiver, the graphs, and the own pages of another receiver:
+
+![The graphs1090 page of another receiver, shown as a tab](docs/screenshot-graphs.jpg)
 
 One container, no privileged mode, no host network, no ports open on the host
 unless you open them. **Status: experimental.**
