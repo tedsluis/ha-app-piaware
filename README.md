@@ -80,8 +80,29 @@ the app.
 - `tests/update-pins.sh` sets the pinned commits in the `Dockerfile`. Renovate
   does this for the FlightAware sources; the script is for the two that
   `piaware_builder` chooses.
-- Releases: bump `version` and the changelog, push the tag `v<version>`, wait
-  for the workflow `Build`, push `main`. See decision D21.
+- `tests/updates.sh <image> <arch>` reports packages in an image for which a
+  newer version is offered. `tests/build.sh` ends with it; it is the one step
+  that needs the internet after the build (`TESTS_OFFLINE=1` skips it).
+- Releases: bump `version` and the changelog, push the tag `v<version>` on the
+  last commit of the pull request, wait for the workflow `Build`, run the check
+  `Release check` again, merge with a merge commit. A release is built without
+  a cache and the published image is tested before Home Assistant can see it.
+  A tag is never moved: a release that failed is followed by the next patch
+  version. See decisions D21 and D36.
+
+## Verifying an image
+
+The images are signed with [cosign](https://docs.sigstore.dev/) by the release
+workflow of this repository, without a key of their own. To check one:
+
+```sh
+cosign verify ghcr.io/tedsluis/aarch64-app-piaware:<version> \
+  --certificate-identity-regexp '^https://github.com/tedsluis/ha-app-piaware/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Use `amd64-app-piaware` for a PC. Home Assistant itself does not check this
+signature. Each GitHub release lists the Debian packages in both images.
 
 ## Licence
 

@@ -43,6 +43,44 @@ ARG GRAPHS1090_COMMIT=2f9631489b8686773d62037159003ee283465940
 # hadolint ignore=DL3006
 FROM ${BUILD_FROM} AS base
 
+# The packages of the base image are as old as that image. Bring them up to
+# date, so that a release carries the security updates of Debian of that day.
+# APT_DAY makes a build with a cache do this again on another day; tests/build.sh
+# passes the date, a release is built without a cache.
+ARG APT_DAY=none
+# hadolint ignore=DL3005
+RUN \
+    echo "packages as of ${APT_DAY}" \
+    && apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
+
+# ------------------------------------------------------------------------------
+# tar1090, its aircraft database and graphs1090. They have no releases; each is
+# fetched as one commit with git, which checks the content against the commit.
+# ------------------------------------------------------------------------------
+FROM base AS sources
+
+ARG TAR1090_COMMIT
+ARG TAR1090_DB_COMMIT
+ARG GRAPHS1090_COMMIT
+
+# hadolint ignore=DL3008
+RUN \
+    apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/* \
+    && fetch() { \
+        git init --quiet "/src/$1" \
+        && git -C "/src/$1" fetch --quiet --depth 1 "https://github.com/wiedehopf/$1.git" "$2" \
+        && git -C "/src/$1" checkout --quiet FETCH_HEAD \
+        && [ "$(git -C "/src/$1" rev-parse HEAD)" = "$2" ] \
+        && rm -rf "/src/$1/.git"; \
+    } \
+    && fetch tar1090 "${TAR1090_COMMIT}" \
+    && fetch tar1090-db "${TAR1090_DB_COMMIT}" \
+    && fetch graphs1090 "${GRAPHS1090_COMMIT}"
+
 # ------------------------------------------------------------------------------
 # Packages. FlightAware publishes packages for arm64 only, so for amd64 they are
 # built here from the official source. On arm64 this stage only creates an empty
@@ -204,13 +242,11 @@ RUN \
         /usr/share/skyaware/html/index.html \
     && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
-# tar1090: the page and the script that keeps the recent history. GitHub names
-# the archive after the commit, so a moved branch cannot change what is built.
+# tar1090: the page and the script that keeps the recent history
 RUN \
-    mkdir -p /tmp/tar1090 /usr/local/share/tar1090 \
-    && curl -sSLf "https://github.com/wiedehopf/tar1090/archive/${TAR1090_COMMIT}.tar.gz" \
-        | tar -xz --strip-components=1 -C /tmp/tar1090 \
-    && cp -R /tmp/tar1090/html /tmp/tar1090/tar1090.sh /tmp/tar1090/LICENSE /tmp/tar1090/version \
+    --mount=type=bind,from=sources,source=/src,target=/src \
+    mkdir -p /usr/local/share/tar1090 \
+    && cp -R /src/tar1090/html /src/tar1090/tar1090.sh /src/tar1090/LICENSE /src/tar1090/version \
         /usr/local/share/tar1090/ \
     && echo "${TAR1090_COMMIT}" > /usr/local/share/tar1090/commit \
     # the same referrer policy as for SkyAware, for the map tiles behind ingress
@@ -220,14 +256,10 @@ RUN \
     # the page must not ask for anything by an absolute path, which breaks behind ingress
     && ! grep -En "(src|href)=\"/[A-Za-z0-9]" /usr/local/share/tar1090/html/index.html \
     && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin tar1090 \
-    && rm -rf /tmp/tar1090 \
     # The aircraft database: compressed files in a folder named after its
     # commit, so that a browser never mixes two versions
-    && mkdir -p /tmp/tar1090-db \
-    && curl -sSLf "https://github.com/wiedehopf/tar1090-db/archive/${TAR1090_DB_COMMIT}.tar.gz" \
-        | tar -xz --strip-components=1 -C /tmp/tar1090-db \
-    && [ -s /tmp/tar1090-db/db/ranges.js ] \
-    && cp -R /tmp/tar1090-db/db "/usr/local/share/tar1090/html/db-${TAR1090_DB_COMMIT:0:8}" \
+    && [ -s /src/tar1090-db/db/ranges.js ] \
+    && cp -R /src/tar1090-db/db "/usr/local/share/tar1090/html/db-${TAR1090_DB_COMMIT:0:8}" \
     # Where the database comes from, kept with the database itself
     && printf '%s\n' \
         "Aircraft database for tar1090" \
@@ -243,8 +275,7 @@ RUN \
         > "/usr/local/share/tar1090/html/db-${TAR1090_DB_COMMIT:0:8}/SOURCE-AND-LICENCE.txt" \
     && [ "$(grep -c 'let databaseFolder = "db2";' /usr/local/share/tar1090/html/index.html)" = "1" ] \
     && sed -i "s|let databaseFolder = \"db2\";|let databaseFolder = \"db-${TAR1090_DB_COMMIT:0:8}\";|" \
-        /usr/local/share/tar1090/html/index.html \
-    && rm -rf /tmp/tar1090-db
+        /usr/local/share/tar1090/html/index.html
 
 # graphs1090: collectd stores the statistics of the receiving decoder and of the
 # system, a script draws them. Its scripts expect fixed paths:
@@ -253,17 +284,16 @@ RUN \
 #   /var/lib/collectd/rrd       the stored database: a link to /data/graphs1090
 #   /run/collectd, /run/graphs1090   links to /tmp, made at start-up
 RUN \
-    mkdir -p /tmp/graphs1090 /usr/local/share/graphs1090 /var/lib/collectd /etc/piaware-app \
-    && curl -sSLf "https://github.com/wiedehopf/graphs1090/archive/${GRAPHS1090_COMMIT}.tar.gz" \
-        | tar -xz --strip-components=1 -C /tmp/graphs1090 \
+    --mount=type=bind,from=sources,source=/src,target=/src \
+    mkdir -p /usr/local/share/graphs1090 /var/lib/collectd /etc/piaware-app \
     && for file in html dump1090.py system_stats.py dump1090.db graphs1090.sh boot.sh \
         service-graphs1090.sh readback.sh writeback.sh scatter.sh LICENSE version; do \
-        cp -R "/tmp/graphs1090/${file}" /usr/local/share/graphs1090/ || exit 1; \
+        cp -R "/src/graphs1090/${file}" /usr/local/share/graphs1090/ || exit 1; \
     done \
     && echo "${GRAPHS1090_COMMIT}" > /usr/local/share/graphs1090/commit \
     # its settings name the database on disk; here it is the one in memory
-    && [ "$(grep -c '^DB=/var/lib/collectd/rrd$' /tmp/graphs1090/default)" = "1" ] \
-    && sed 's|^DB=/var/lib/collectd/rrd$|DB=/run/collectd|' /tmp/graphs1090/default > /etc/default/graphs1090 \
+    && [ "$(grep -c '^DB=/var/lib/collectd/rrd$' /src/graphs1090/default)" = "1" ] \
+    && sed 's|^DB=/var/lib/collectd/rrd$|DB=/run/collectd|' /src/graphs1090/default > /etc/default/graphs1090 \
     && ln -s /usr/local/share/graphs1090 /usr/share/graphs1090 \
     && mv /usr/local/share/graphs1090/html /usr/local/share/graphs1090/html.dist \
     && ln -s /tmp/graphs1090-html /usr/local/share/graphs1090/html \
@@ -275,24 +305,38 @@ RUN \
     && ! grep -En "(src|href)=\"/[A-Za-z0-9]" /usr/local/share/graphs1090/html.dist/index.html \
     # collectd: log to the container log, keep the database in memory (written
     # to /data by the app), no Airspy
-    && [ "$(grep -c -E '^LoadPlugin syslog$|^<Plugin syslog>$|DataDir "/var/lib/collectd/rrd"|URL_AIRSPY|^Hostname "localhost"$' /tmp/graphs1090/collectd.conf)" = "5" ] \
+    # each of the five lines changed below must be there exactly once
+    && for pattern in '^LoadPlugin syslog$' '^<Plugin syslog>$' 'DataDir "/var/lib/collectd/rrd"' \
+        'URL_AIRSPY' '^Hostname "localhost"$'; do \
+        [ "$(grep -c -E "${pattern}" /src/graphs1090/collectd.conf)" = "1" ] \
+            || { echo "collectd.conf of graphs1090: '${pattern}' is not there exactly once"; exit 1; }; \
+    done \
     && sed -e 's|^LoadPlugin syslog$|LoadPlugin logfile|' \
         -e 's|^<Plugin syslog>$|<Plugin logfile>\n    File STDOUT\n    Timestamp false|' \
         -e 's|DataDir "/var/lib/collectd/rrd"|DataDir "/run/collectd"|' \
         -e '/URL_AIRSPY/d' \
         -e 's|^Hostname "localhost"$|&\nPIDFile "/tmp/collectd/collectd.pid"|' \
-        /tmp/graphs1090/collectd.conf > /etc/piaware-app/collectd.conf \
+        /src/graphs1090/collectd.conf > /etc/piaware-app/collectd.conf \
     # every plugin the configuration loads must find its libraries: collectd
     # does not start otherwise
-    && sed -n -E 's/^<?LoadPlugin "?([a-z_]+)"?>?$/\1/p' /etc/piaware-app/collectd.conf \
-        | while read -r plugin; do \
-            if ldd "/usr/lib/collectd/${plugin}.so" | grep "not found"; then \
-                echo "collectd plugin ${plugin} misses a library" && exit 1; \
-            fi; \
-        done \
+    && sed -n -E 's/^<?LoadPlugin "?([a-z_]+)"?>?$/\1/p' /etc/piaware-app/collectd.conf > /tmp/plugins \
+    && [ "$(wc -l < /tmp/plugins)" = "10" ] \
     && [ "$(grep -c -E '^<?LoadPlugin ' /etc/piaware-app/collectd.conf)" = "10" ] \
-    && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin graphs1090 \
-    && rm -rf /tmp/graphs1090
+    && while read -r plugin; do \
+        [ -f "/usr/lib/collectd/${plugin}.so" ] \
+            || { echo "collectd plugin ${plugin} is not in the package"; exit 1; }; \
+        if ldd "/usr/lib/collectd/${plugin}.so" | grep "not found"; then \
+            echo "collectd plugin ${plugin} misses a library"; exit 1; \
+        fi; \
+    done < /tmp/plugins \
+    # the other plugins of the package are not used, and a third of them
+    # cannot load here for want of their libraries
+    && for file in /usr/lib/collectd/*.so; do \
+        grep -qx "$(basename "${file}" .so)" /tmp/plugins || rm -f "${file}"; \
+    done \
+    && [ "$(find /usr/lib/collectd -name '*.so' | wc -l)" = "10" ] \
+    && rm -f /tmp/plugins \
+    && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin graphs1090
 
 # Services, scripts and configuration
 COPY rootfs /

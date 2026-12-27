@@ -1,0 +1,104 @@
+---
+# Once a week: does the published image hold packages for which Debian (or, on
+# aarch64, FlightAware) offers a newer version? Then an issue says which, and a
+# patch release brings them. Nothing is built or published here.
+name: Package updates
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: updates
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-24.04
+          - arch: arm64
+            os: ubuntu-24.04-arm
+    outputs:
+      amd64: ${{ steps.check.outputs.amd64 }}
+      arm64: ${{ steps.check.outputs.arm64 }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare the published image with its package sources
+        id: check
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          image="$(sed -n 's/^image: *//p' piaware/config.yaml | tr -d '"')"
+          version="$(sed -n 's/^version: *"\(.*\)"/\1/p' piaware/config.yaml)"
+          code=0
+          tests/updates.sh "${image}:${version}" "${ARCH}" > result.txt 2> errors.txt || code=$?
+          cat result.txt errors.txt
+          if [[ "${code}" -gt 1 ]]; then
+            echo "::error::The package sources could not be read"
+            exit 1
+          fi
+          {
+            echo "${ARCH}<<EOF"
+            if [[ "${code}" -eq 1 ]]; then cut -c1-200 result.txt | head -n 60; fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+  report:
+    name: Report
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          AMD64: ${{ needs.check.outputs.amd64 }}
+          ARM64: ${{ needs.check.outputs.arm64 }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Package updates are waiting for the published image"
+          number="$(gh issue list --state open --search "in:title \"${title}\"" --json number,title \
+            --jq "[.[] | select(.title == \"${title}\")][0].number // empty")"
+          if [[ -z "${AMD64}" && -z "${ARM64}" ]]; then
+            echo "The published image is up to date"
+            if [[ -n "${number}" ]]; then
+              gh issue close "${number}" --comment "The published image is up to date again (${RUN_URL})."
+            fi
+            exit 0
+          fi
+          {
+            echo "The weekly check found packages in the published image with a newer version"
+            echo "in its package sources. A patch release brings them: the release build"
+            echo "updates all packages."
+            echo
+            echo "~~~text"
+            echo "${AMD64}"
+            echo
+            echo "${ARM64}"
+            echo "~~~"
+            echo
+            echo "Run: ${RUN_URL}"
+          } > body.md
+          if [[ -n "${number}" ]]; then
+            gh issue comment "${number}" --body-file body.md
+          else
+            gh issue create --title "${title}" --body-file body.md
+          fi

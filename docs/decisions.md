@@ -254,7 +254,15 @@ workflow token does not start other workflows, and a tag can be pushed with the 
 
 Order: push the tag first, wait for the workflow, then push `main`. The Supervisor reads
 the version from `main`; in this order it never sees a version without an image.
-With a pull request: tag the last commit of the branch, wait, then merge without squash.
+With a pull request: tag the last commit of the branch, wait, then merge with a merge
+commit (squash and rebase are switched off in the repository: they would put another
+commit on `main` than the one the image was built from).
+
+Since 0.10.2 the order is checked, see D36. A tag `v*` cannot be moved or deleted
+(ruleset "release tags") and a release cannot be changed (immutable releases). So a
+release that went wrong is never repaired in place: when the workflow fails before the
+multi-arch image exists, nothing was offered to anyone, and the next patch version is
+released; the failed tag stays as it is.
 
 **Images.** `ghcr.io/tedsluis/app-piaware` is the multi-arch image the Supervisor pulls;
 `ghcr.io/tedsluis/aarch64-app-piaware` and `amd64-app-piaware` are the per-architecture
@@ -263,9 +271,17 @@ identity is the workflow in this repository). The packages must be public; that 
 setting on GitHub that only the owner can change.
 
 **Dependencies.** Renovate (`renovate.json`) proposes updates for the base image digest,
-piaware, dump1090-fa, tcllauncher, mlat-client, the GitHub Actions and the linter images.
-piaware and dump1090-fa are grouped: they must be the same version. Renovate cannot bump
-the app version or write the changelog; the pull request says so.
+piaware_builder, piaware, dump1090-fa and dump978 (grouped: they must be the same
+version), tar1090, its aircraft database and graphs1090 (monthly), the GitHub Actions,
+and since 0.10.2 the linter images with their digest and the app linter in
+`tests/lint.sh`. Renovate waits a week after a release before it proposes it. Renovate
+cannot bump the app version or write the changelog; the pull request says so.
+
+Not managed by Renovate (corrected 2026-12-27; this text said otherwise before):
+tcllauncher and mlat-client, which piaware_builder chooses and `tests/update-pins.sh`
+sets; the package of FlightAware's apt repository on aarch64; the Debian packages; the
+JavaScript libraries inside tar1090, SkyAware and graphs1090. The Debian packages are
+covered by D36.
 
 **Local install and repository install.** The same app from the folder `/addons` and from
 GitHub are two apps for the Supervisor (`local_piaware` and `367a24ff_piaware`), each with
@@ -581,3 +597,52 @@ What changes in earlier decisions:
   is planned before 1.0.0 and will replace D32.
 - D20: no test container has a route to the internet. `start_app` fails when the
   app container has a default route, and helper containers run without a network.
+
+## D36. A release is a clean, tested build with current packages — decided (2026-12-27)
+
+From the review of 0.10.0 (BUILD-001, BUILD-002, CI-001, CI-002, BUILD-004, CI-003).
+
+- **Packages.** The first step of the build runs `apt-get upgrade`: the base image is
+  pinned to a digest and its packages are as old as that digest. `tests/updates.sh`
+  asks the package sources of an image whether anything newer is offered and fails when
+  there is. It is the one test that needs the internet; only bash and apt run in that
+  container, the app and piaware are not started, so D20 holds.
+- **No cache for a release.** The publishing job switches the cache of GitHub Actions
+  off and names an image tag that does not exist as cache source. Builds for pull
+  requests keep their cache. `tests/build.sh` passes the date as `APT_DAY`, so a local
+  build repeats the package update once a day.
+- **The published image is tested.** After the push of the per-architecture images,
+  and before the multi-arch image that Home Assistant pulls is made, `tests/published.sh`
+  fetches each image by its digest and runs: the version file, the age of every layer
+  from the package update on (at most a day), the smoke test and `tests/updates.sh`.
+  When it fails there is no multi-arch image and no release, so no installation can
+  get that version. The per-architecture images of the failed version stay in the
+  registry; they are not used by anything.
+- **`main` cannot offer a version without an image.** The workflow "Release check"
+  runs `tests/release-check.sh` on every pull request: when the version changes, the
+  tag `v<version>` must be on the last commit of the pull request and the multi-arch
+  image must exist for both architectures. It fails until the release is built and is
+  then run again. It only prevents something when the ruleset of `main` requires it;
+  that is a setting of the repository.
+- **Cadence.** A weekly workflow runs `tests/updates.sh` on the published image and
+  opens an issue when updates are waiting (it comments on the open issue the weeks
+  after, and closes it when the image is up to date). Such an issue is answered with a
+  patch release within two weeks; without one, a patch release at least once a month
+  when Renovate or Debian brought anything.
+- **Sources without releases.** tar1090, tar1090-db and graphs1090 were downloaded as
+  an archive named after the commit. They are now fetched with git in a build stage of
+  their own: git checks every object against the commit, so the content is tied to the
+  pin without a second checksum that Renovate could not update.
+- **collectd.** The check of the plugins failed open when a plugin file was missing;
+  it now requires the file. The plugins the configuration does not load are removed
+  from the image (about fifty of them could not load for want of libraries).
+- **Signature and package list.** The images are signed by the workflow; the Supervisor
+  does not check signatures, so that is for people who want to check. The README has
+  the command. Each release carries the list of Debian packages per architecture, read
+  from the image without running it (`tests/packages.sh`). No SBOM in a standard
+  format: the list answers the question "which version of X is in this release", which
+  is what the weekly check and a reader need.
+
+Not done here: `latest` can still move back when an older version is released after a
+newer one (it is used as nothing but a label), and the rights of the Renovate app on the
+repository were not readable through the API.

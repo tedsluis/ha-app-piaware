@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.10.2
+
+Build and release. Nothing changes in how the app works; existing installations
+need no action.
+
+- The image carries the security updates of Debian of the day it is built.
+  0.10.1 and earlier missed updates of libc, OpenSSL and passwd.
+- A release is built from scratch, without a cache, and the published image is
+  tested by its digest before Home Assistant can see it. A weekly check opens
+  an issue when updates are waiting for the published image.
+- The pull request of a new version cannot be merged before the image of that
+  version exists (new check "Release check").
+- tar1090, its aircraft database and graphs1090 are fetched with git, which
+  checks their content against the pinned commit. The plugins of collectd that
+  the graphs do not use are removed.
+- A list of the packages in each image comes with the GitHub release. The
+  README says how to verify the signature of an image.
+
 ## 0.10.1
 
 Repairs from a review of 0.10.0. Existing installations need no action.

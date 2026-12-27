@@ -1,0 +1,41 @@
+---
+# Home Assistant reads the version of the app from the branch main. A version
+# there without a published image fails to install, and with automatic updates
+# that reaches every installation. So a pull request that changes the version
+# may only be merged when the image of that version exists and was built from
+# the last commit of the pull request (decision D21: tag first, then main).
+#
+# The check fails until the tag v<version> is pushed on the last commit and the
+# workflow Build has published the image. Then run it again ("Re-run jobs").
+name: Release check
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Image for this version exists
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Compare the version with main, the tag and the registry
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: tests/release-check.sh "${BASE_SHA}" "${HEAD_SHA}" "https://github.com/${REPOSITORY}.git"
