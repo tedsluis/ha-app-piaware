@@ -471,8 +471,23 @@ Approved by the owner (B5). `tar1090-db` is pinned to a commit and copied into t
 tar1090 page as `db-<commit>`; the files are stored compressed and served with
 `Content-Encoding: gzip`. 7 MB.
 
-Open point: the repository states no licence. The data is the aircraft database
-maintained by Mictronics, and tar1090's own installer downloads it for every user.
-`DOCS.md` names the source. If the owner of the data objects, or the owner of this app
-prefers not to redistribute it, remove the step from the `Dockerfile`; tar1090 then
-works as in 0.8.0, without types.
+Licence, decided by the owner on 2026-12-27: the database stays in the image, also when
+the app is shared more widely at 1.0.0. It is the one accepted exception to "every
+bundled part has a known licence".
+
+What was checked: the repository of `tar1090-db` states no licence. Its `update.sh`
+builds the database mainly from the Mictronics aircraft database, which is published
+under the Open Data Commons Attribution License 1.0 (redistribution allowed with
+attribution), and adds data from ADS-B Exchange, a list of type names (chrisglobe) and
+the type list of `readsb-protobuf`. The terms of those other sources were not looked
+up. The maintainer wrote in issue 17 of that repository (2026-07-31) that the database
+is mainly based on Mictronics, suggests crediting that, and that the other sources may
+be removed at any time.
+
+Reasons of the owner: other public images ship the same database, and the Mictronics
+part may be redistributed with attribution. `DOCS.md` names the sources and the
+licence of the Mictronics data.
+
+Not chosen: removing the database (tar1090 then works as in 0.8.0, without types), and
+building it from the Mictronics file alone with an own conversion script. Either
+remains possible if a source objects: the database is one step in the `Dockerfile`.

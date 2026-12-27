@@ -349,7 +349,7 @@ software of others, unchanged except where noted:
 | tcllauncher 1.10 (in piaware) | BSD-3-Clause | <https://github.com/flightaware/tcllauncher> |
 | rtl-sdr and librtlsdr | GPL-2.0-or-later | Debian package `rtl-sdr` |
 | tar1090 (a commit of its master branch, see the `Dockerfile`) | GPL-2.0-or-later, bundled libraries under their own licences | <https://github.com/wiedehopf/tar1090> |
-| tar1090-db (a commit, see the `Dockerfile`): the aircraft database for tar1090 | no licence stated in its repository; the data is maintained by Mictronics | <https://github.com/wiedehopf/tar1090-db>, <https://www.mictronics.de/aircraft-database/> |
+| tar1090-db (a commit, see the `Dockerfile`): the aircraft database for tar1090 | no licence stated in its repository. Mainly the Mictronics aircraft database, which is published under the Open Data Commons Attribution License 1.0; its build script also takes data from ADS-B Exchange, a list of type names (chrisglobe) and OurAirports | <https://github.com/wiedehopf/tar1090-db>, <https://github.com/Mictronics/aircraft-database>, <https://opendatacommons.org/licenses/by/1-0/> |
 | graphs1090 (a commit of its master branch, see the `Dockerfile`) | MIT | <https://github.com/wiedehopf/graphs1090> |
 | collectd, rrdtool | GPL-2.0, GPL-2.0-or-later | Debian packages `collectd-core`, `rrdtool` |
 | DejaVu fonts | Bitstream Vera licence | Debian package `fonts-dejavu-core` |
