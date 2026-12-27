@@ -3,7 +3,10 @@
 # home-assistant/builder, after the example in home-assistant/apps-example.
 #
 # - pull request or push to main: build only, nothing is published
-# - tag v<version>: build, publish to GHCR, sign, and create the GitHub release
+# - tag v<version>: lint and test, build without a cache, publish the image per
+#   architecture to GHCR and sign it, test each published image by its digest,
+#   and only then publish the multi-arch image (the one Home Assistant pulls)
+#   and create the GitHub release
 name: Build
 
 on:
@@ -31,6 +34,7 @@ jobs:
   prepare:
     name: Prepare
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       architectures: ${{ steps.info.outputs.architectures }}
       build_matrix: ${{ steps.matrix.outputs.matrix }}
@@ -120,6 +124,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.publish != 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     permissions:
       contents: read
     strategy:
@@ -156,6 +161,7 @@ jobs:
     needs: [prepare, lint, test]
     if: needs.prepare.outputs.publish == 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
@@ -173,6 +179,11 @@ jobs:
         uses: home-assistant/builder/actions/build-image@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           arch: ${{ matrix.arch }}
+          # A release is a clean build: no cache of GitHub Actions, and a tag
+          # that does not exist as the image to take a cache from. Every layer
+          # is made in this run, with the packages of today.
+          cache-gha: "false"
+          cache-image-tag: no-cache
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           context: "./${{ env.APP }}"
           image: ${{ matrix.image }}
@@ -189,10 +200,37 @@ jobs:
           skip-existing: ${{ needs.prepare.outputs.version }}
           version: ${{ needs.prepare.outputs.version }}
 
+  # The image that was pushed, fetched by its digest: it must start and pass
+  # the smoke test, hold no package with a waiting update, and be built today.
+  # When this fails there is no multi-arch image and no release.
+  verify:
+    name: Test the published ${{ matrix.arch }} image
+    needs: [prepare, publish]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.build_matrix) }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the image by its digest
+        env:
+          IMAGE: ${{ matrix.image }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_ARCH: ${{ matrix.arch }}
+        run: tests/published.sh "${IMAGE}" "${VERSION}" "${BUILD_ARCH}"
+
   manifest:
     name: Publish multi-arch manifest
-    needs: [prepare, publish]
+    needs: [prepare, publish, verify]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       id-token: write
       packages: write
@@ -214,6 +252,7 @@ jobs:
     name: Create GitHub release
     needs: [prepare, manifest]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -233,8 +272,13 @@ jobs:
             /^## / { printing = ($2 == version); next }
             printing { print }
           ' "${APP}/CHANGELOG.md" > notes.md
+          # The packages in each image, as files with the release
+          image="$(sed -n 's/^image: *//p' "${APP}/config.yaml" | tr -d '"')"
+          tests/packages.sh "${image}:${VERSION}" amd64 > packages-amd64.txt
+          tests/packages.sh "${image}:${VERSION}" arm64 > packages-aarch64.txt
           if gh release view "${TAG}" > /dev/null 2>&1; then
             echo "Release ${TAG} already exists"
           else
-            gh release create "${TAG}" --title "${TAG}" --notes-file notes.md --verify-tag
+            gh release create "${TAG}" --title "${TAG}" --notes-file notes.md --verify-tag \
+              packages-amd64.txt packages-aarch64.txt
           fi

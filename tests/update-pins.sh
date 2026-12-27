@@ -34,6 +34,7 @@ set_arg() { sed -i "s|^ARG $1=.*|ARG $1=$2|" "${work}/Dockerfile"; }
 
 builder_version="$(value PIAWARE_BUILDER_VERSION)"
 builder_commit="$(tag_commit flightaware/piaware_builder "${builder_version}")"
+[[ "${builder_commit}" =~ ^[0-9a-f]{40}$ ]] || { echo "update-pins: no commit for piaware_builder v${builder_version}" >&2; exit 1; }
 script="$(curl -sSLf "https://raw.githubusercontent.com/flightaware/piaware_builder/${builder_commit}/sensible-build.sh")"
 builder_uses() {
     sed -n "s|^shallow_clone https://github.com/[^ ]*/$1\.git v\([^ ]*\) .*|\1|p" <<<"${script}" | head -n 1
@@ -55,8 +56,11 @@ for entry in "PIAWARE flightaware/piaware" "DUMP1090 flightaware/dump1090" "DUMP
             fi
             ;;
     esac
+    # Not inside "$(...)" of a command: a failed lookup must stop the script
+    commit="$(tag_commit "${repository}" "${version}")"
+    [[ "${commit}" =~ ^[0-9a-f]{40}$ ]] || { echo "update-pins: no commit for ${repository} v${version}" >&2; exit 1; }
     set_arg "${name}_VERSION" "${version}"
-    set_arg "${name}_COMMIT" "$(tag_commit "${repository}" "${version}")"
+    set_arg "${name}_COMMIT" "${commit}"
 done
 
 if cmp -s "${FILE}" "${work}/Dockerfile"; then

@@ -4,6 +4,9 @@
 
   "enabledManagers": ["custom.regex", "dockerfile", "github-actions"],
 
+  "ignorePaths": ["tests/fixtures/**"],
+  "minimumReleaseAge": "7 days",
+
   "semanticCommits": "disabled",
   "labels": ["dependencies"],
 
@@ -28,10 +31,18 @@
     },
     {
       "customType": "regex",
-      "description": "Linter images in tests/lint.sh",
+      "description": "Linter images in tests/lint.sh, with their digest",
       "managerFilePatterns": ["/^tests/lint\\.sh$/"],
-      "matchStrings": ["_IMAGE=\"(?<depName>[^:\"]+):(?<currentValue>[^\"@]+)\""],
+      "matchStrings": ["_IMAGE=\"(?<depName>[^:\"]+):(?<currentValue>[^\"@]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The Home Assistant app linter in tests/lint.sh: a '# renovate:' comment, the tag and its commit",
+      "managerFilePatterns": ["/^tests/lint\\.sh$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[^\\n]*\\nAPP_LINTER_VERSION=\"(?<currentValue>[^\"]+)\"\\nAPP_LINTER_COMMIT=\"(?<currentDigest>[0-9a-f]{40})\""
+      ]
     }
   ],
 
@@ -47,6 +58,16 @@
       "matchManagers": ["github-actions"],
       "matchDepTypes": ["github-runner", "uses-with"],
       "enabled": false
+    },
+    {
+      "description": "The app linter is named in the Lint workflow and in tests/lint.sh; one pull request for both",
+      "matchPackageNames": ["frenck/action-addon-linter"],
+      "groupName": "Home Assistant app linter"
+    },
+    {
+      "description": "A commit of a branch has no release date to wait for; the monthly schedule is the pause",
+      "matchDatasources": ["git-refs"],
+      "minimumReleaseAge": null
     },
     {
       "description": "The FlightAware sources are released together and must be the same version",
@@ -67,7 +88,7 @@
       "description": "Anything in the image needs a version bump and a changelog entry, which Renovate cannot write",
       "matchFileNames": ["piaware/**"],
       "prBodyNotes": [
-        "Before merging, bump `version` in `piaware/config.yaml`, add a matching entry to `piaware/CHANGELOG.md` and update the versions named in `piaware/DOCS.md`. For a FlightAware update, the commits of the new tags are already in this pull request. Only when the amd64 build stops with `VERSION MISMATCH` (piaware_builder moved to another tcllauncher or mlat-client), run `tests/update-pins.sh` on this branch and commit the result. Then push the tag `v<version>` on the last commit of this branch, wait for the workflow Build to publish the image, and only then merge without squash (decision D21)."
+        "Before merging, bump `version` in `piaware/config.yaml`, add a matching entry to `piaware/CHANGELOG.md` and update the versions named in `piaware/DOCS.md`. For a FlightAware update, the commits of the new tags are already in this pull request. Only when the amd64 build stops with `VERSION MISMATCH` (piaware_builder moved to another tcllauncher or mlat-client), run `tests/update-pins.sh` on this branch and commit the result. Then push the tag `v<version>` on the last commit of this branch, wait for the workflow Build to publish the image, run the check 'Release check' again, and only then merge with a merge commit (decision D21)."
       ]
     }
   ]

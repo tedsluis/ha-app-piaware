@@ -5,12 +5,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ENGINE="${CONTAINER_ENGINE:-podman}"
-HADOLINT_IMAGE="docker.io/hadolint/hadolint:v2.17.0-debian"
-SHELLCHECK_IMAGE="docker.io/koalaman/shellcheck:v0.12.0"
-YAMLLINT_IMAGE="docker.io/cytopia/yamllint:1.26"
-ACTIONLINT_IMAGE="docker.io/rhysd/actionlint:1.7.12"
+# Pinned to a digest; Renovate updates the tag together with its digest
+HADOLINT_IMAGE="docker.io/hadolint/hadolint:v2.17.0-debian@sha256:60a367c4f6679361127a2ab02bf783bbcea8f08bc6abc244416824423861c92b"
+SHELLCHECK_IMAGE="docker.io/koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149"
+YAMLLINT_IMAGE="docker.io/cytopia/yamllint:1.26@sha256:1bf8270a671a2e5f2fea8ac2e80164d627e0c5fa083759862bbde80628f942b2"
+ACTIONLINT_IMAGE="docker.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667"
 APP_LINTER_REPO="https://github.com/frenck/action-addon-linter.git"
-APP_LINTER_COMMIT="479f4f053b96ed00a83ce2c7d8f858e22475aa98" # v2.21.3
+# The same commit as in .github/workflows/lint.yaml; Renovate updates both
+# renovate: datasource=github-tags depName=frenck/action-addon-linter
+# shellcheck disable=SC2034  # read by Renovate, which updates the commit with it
+APP_LINTER_VERSION="v2.21.3"
+APP_LINTER_COMMIT="479f4f053b96ed00a83ce2c7d8f858e22475aa98"
 
 failed=0
 run() {
@@ -71,6 +76,14 @@ translations() {
     return "${ok}"
 }
 run translations translations
+
+# The app linter is named twice: here and in the Lint workflow
+# shellcheck disable=SC2329  # called through run
+same_app_linter() {
+    grep -q "frenck/action-addon-linter@${APP_LINTER_COMMIT} # ${APP_LINTER_VERSION}\$" .github/workflows/lint.yaml \
+        || { echo "    tests/lint.sh and lint.yaml name another commit or version of the app linter"; return 1; }
+}
+run "app linter pin" same_app_linter
 
 if [[ -z "${LINT_SKIP_APP_LINTER:-}" ]]; then
     image="localhost/action-addon-linter:${APP_LINTER_COMMIT:0:12}"
