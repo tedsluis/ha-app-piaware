@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.3
+
+A newer tar1090. Existing installations need no action.
+
+- Bundled: tar1090 3.14.1829 (commit `dfe4a8d`). Country flags for aircraft
+  registered in Jersey, Bermuda and other British territories, and a small
+  correction in the timing of its replay.
+- The first update that was proposed by Renovate and released the way
+  decision D21 describes.
+
 ## 0.10.2
 
 Build and release. Nothing changes in how the app works; existing installations
