@@ -103,11 +103,12 @@ first_look="$(root_processes)"
 sleep 3
 roots="$(comm -12 <(echo "${first_look}") <(root_processes) | grep . || true)"
 check "nothing else runs as root outside the service manager${roots:+ (found: ${roots//$'\n'/; })}" '[[ -z "${roots}" ]]'
-# Every listening port is one that DOCS.md names
+# Every listening port is one that DOCS.md names. Not counted: the name server
+# of Docker, which listens on 127.0.0.11 inside every container.
 allowed="8080 8081 30002 30003 30005 30104 30105 30106 31004"
 [[ "${receiver}" == "rtlsdr" ]] || allowed+=" 30004"
 ports="$(in_app bash -c 'for f in tcp tcp6; do while read -r _ local _ state _; do
-    [[ "${state}" == "0A" ]] && echo "$((16#${local##*:}))"; done < "/proc/net/$f"; done | sort -un | tr "\n" " "')"
+    [[ "${state}" == "0A" && "${local%:*}" != "0B00007F" ]] && echo "$((16#${local##*:}))"; done < "/proc/net/$f"; done | sort -un | tr "\n" " "')"
 ports_documented() {
     local port
     [[ -n "${ports}" ]] || return 1
