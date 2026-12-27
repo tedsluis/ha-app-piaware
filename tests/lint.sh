@@ -53,7 +53,7 @@ run fixtures tests/fixtures.sh
 translations() {
     local file keys reference="" field block ok=0
     for file in piaware/translations/*.yaml; do
-        keys="$(grep -E '^(  |    )?[A-Za-z0-9_/]+:( .*)?$' "${file}" | sed 's/:.*//' | grep -v -E '^ +(name|description)$')"
+        keys="$(grep -E '^(  |    |      )?[A-Za-z0-9_/]+:( .*)?$' "${file}" | sed 's/:.*//' | grep -v -E '^ +(name|description)$')"
         if [[ -z "${reference}" ]]; then
             reference="${keys}"
         elif [[ "${keys}" != "${reference}" ]]; then
@@ -76,6 +76,17 @@ translations() {
     return "${ok}"
 }
 run translations translations
+
+# The page in the sidebar stays for administrators only (decision D34). The app
+# linter refuses the key with its default value, so it can only be absent.
+# shellcheck disable=SC2329  # called through run
+admin_panel() {
+    if grep -q '^panel_admin:' piaware/config.yaml; then
+        echo "    config.yaml sets panel_admin; it must be left out (default: administrators only)"
+        return 1
+    fi
+}
+run "panel for administrators" admin_panel
 
 # The app linter is named twice: here and in the Lint workflow
 # shellcheck disable=SC2329  # called through run

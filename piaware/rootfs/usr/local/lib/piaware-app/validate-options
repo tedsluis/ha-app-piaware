@@ -1,15 +1,28 @@
 #!/usr/bin/env bash
-# Check the options. Prints one line per problem and exits 1 if there is any.
-# Usage: validate-options [options.json]
+# Check the options.
+# Usage: validate-options [--sources] [options.json]
+#
+# Without --sources: prints one line per problem that must stop the app and
+# exits 1 if there is any.
+# With --sources: prints one line per entry of 'extra_sources' that cannot be
+# used, "<number><tab><reason>". Such an entry is left out with a warning: an
+# error in an option for the map must not stop the feed.
 set -uo pipefail
 
 # shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
 source /usr/local/lib/piaware-app/common.sh
+MODE=check
+if [[ "${1:-}" == "--sources" ]]; then
+    MODE=sources
+    shift
+fi
 OPTIONS_FILE="${1:-${OPTIONS_FILE}}"
 
 errors=0
 problem() {
-    echo "Option $1"
+    if [[ "${MODE}" == "check" ]]; then
+        echo "Option $1"
+    fi
     errors=$((errors + 1))
 }
 
@@ -43,47 +56,46 @@ case "${receiver_type}" in
 esac
 
 # extra_sources: a list of {host, port, mlat_port} for the map, and optionally
-# {name, web_port, web_path} for the pages of that receiver
+# {name, web_port, web_path} for the pages of that receiver. An entry with an
+# error is left out (see --sources above); only a value that is not a list
+# stops the app, and the form of Home Assistant cannot produce that.
 if ! jq -e '(.extra_sources // []) | type == "array"' "${OPTIONS_FILE}" >/dev/null 2>&1; then
     problem "'extra_sources' must be a list"
-else
-    count="$(jq -r '(.extra_sources // []) | length' "${OPTIONS_FILE}")"
-    if [[ "${count}" -gt "${MAX_EXTRA_SOURCES}" ]]; then
-        problem "'extra_sources' has ${count} entries; the most is ${MAX_EXTRA_SOURCES}"
-    fi
+elif [[ "${MODE}" == "sources" ]]; then
     index=0
     while IFS=$'\t' read -r kind host port mlat_port web_port web_path name_length name_ok; do
         index=$((index + 1))
-        where="'extra_sources' entry ${index}"
-        if [[ "${kind}" != "object" ]]; then
-            problem "${where} must have a 'host'"
-            continue
-        fi
-        if [[ "${host}" == "-" ]]; then
-            problem "${where} has no 'host'"
+        reason=""
+        if [[ "${index}" -gt "${MAX_EXTRA_SOURCES}" ]]; then
+            reason="the list has more than ${MAX_EXTRA_SOURCES} entries; the most is ${MAX_EXTRA_SOURCES}"
+        elif [[ "${kind}" != "object" ]]; then
+            reason="it must have a 'host'"
+        elif [[ "${host}" == "-" ]]; then
+            reason="it has no 'host'"
         elif ! valid_host "${host}"; then
-            problem "${where}: 'host' is not a host name or address (the port goes in 'port')"
+            reason="'host' is not a host name or address (the port goes in 'port')"
         elif is_self "${host}"; then
-            problem "${where}: 'host' is this app itself; its own receiver is always on the map"
-        fi
-        if [[ "${web_path}" != "-" ]]; then
-            if [[ ! "${web_path}" =~ ${WEB_PATH_REGEX} ]]; then
-                problem "${where}: 'web_path' must be a path that starts and ends with a slash, such as /skyaware/"
-            elif [[ "${web_port}" == "-" ]]; then
-                problem "${where}: 'web_path' needs 'web_port'"
-            fi
-        fi
-        if [[ "${name_length}" -gt "${MAX_NAME_LENGTH}" ]]; then
-            problem "${where}: 'name' is longer than ${MAX_NAME_LENGTH} characters"
+            reason="'host' is this app itself; its own receiver is always on the map"
+        elif [[ "${web_path}" != "-" && ! "${web_path}" =~ ${WEB_PATH_REGEX} ]]; then
+            reason="'web_path' must be a path that starts and ends with a slash, such as /skyaware/"
+        elif [[ "${web_path}" != "-" && "${web_port}" == "-" ]]; then
+            reason="'web_path' needs 'web_port'"
+        elif [[ "${name_length}" -gt "${MAX_NAME_LENGTH}" ]]; then
+            reason="'name' is longer than ${MAX_NAME_LENGTH} characters"
         elif [[ "${name_ok}" != "true" ]]; then
-            problem "${where}: 'name' must be text without line breaks or other control characters"
+            reason="'name' must be text without line breaks or other control characters"
+        else
+            for pair in "port:${port}" "mlat_port:${mlat_port}" "web_port:${web_port}"; do
+                value="${pair#*:}"
+                if [[ "${value}" != "-" ]] && { ! is_integer "${value}" || ! in_range "${value}" 1 65535; }; then
+                    reason="'${pair%%:*}' must be a number from 1 to 65535"
+                    break
+                fi
+            done
         fi
-        for pair in "port:${port}" "mlat_port:${mlat_port}" "web_port:${web_port}"; do
-            value="${pair#*:}"
-            if [[ "${value}" != "-" ]] && { ! is_integer "${value}" || ! in_range "${value}" 1 65535; }; then
-                problem "${where}: '${pair%%:*}' must be a number from 1 to 65535"
-            fi
-        done
+        if [[ -n "${reason}" ]]; then
+            printf '%s\t%s\n' "${index}" "${reason}"
+        fi
     done < <(jq -r '(.extra_sources // [])[]
         | [type,
            (if type == "object" then ((.host // "") | tostring | if . == "" then "-" else . end) else "-" end),
@@ -94,6 +106,9 @@ else
            (if type == "object" then ((.name // "") | tostring | length) else 0 end),
            (if type == "object" then ((.name // "") | (type == "string" and (test("[[:cntrl:]]") | not))) else true end)]
         | @tsv' "${OPTIONS_FILE}")
+fi
+if [[ "${MODE}" == "sources" ]]; then
+    exit 0
 fi
 
 feeder_id="$(option feeder_id)"

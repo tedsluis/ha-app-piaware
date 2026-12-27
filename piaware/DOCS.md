@@ -9,12 +9,17 @@ This is an unofficial app. FlightAware, PiAware and SkyAware are trademarks of
 FlightAware, LLC; this app is not made, endorsed or supported by FlightAware.
 
 **Status: experimental.** Tested on a Home Assistant Yellow (aarch64) with one
-RTL-SDR stick. The amd64 image passes the same automated tests, but has not
-been used with a stick.
+RTL-SDR stick, Home Assistant OS 18.5, Home Assistant 2026.12 and Supervisor
+2026.12. The amd64 image passes the same automated tests, but has not been
+used with a stick.
 
 ## What you need
 
-- Home Assistant OS or Supervised, on `aarch64` or `amd64`.
+- Home Assistant OS on `aarch64` or `amd64`, with Home Assistant 2026.2 or
+  newer; an older version does not offer the app. Home Assistant Supervised is
+  no longer supported by Home Assistant itself and was not tried.
+- You must be an administrator: the page in the sidebar is shown to
+  administrators only.
 - An RTL-SDR stick (RTL2832U) with a 1090 MHz antenna, in a USB port of the
   machine that runs Home Assistant. A powered hub or a short extension lead
   helps against interference and power dips.
@@ -118,11 +123,15 @@ JSON that the app serves: `0` none, `1` rounded (the default), `2` exact.
 | `allow_mlat` | on | Take part in multilateration |
 | `mlat_results` | on | Show MLAT results on the map |
 | `json_location_accuracy` | `1` | Precision of the receiver position in the JSON: 0, 1 or 2 |
-| `log_level` | `info` | How much the app writes to its log |
+| `log_level` | `info` | How much the scripts of the app write to its log. `warning` leaves out their `INFO` lines; `debug` and `trace` add nothing. The lines of piaware, the decoders and the other programs are always shown |
 | `extra_sources` | empty | Other receivers to add to the map of all receivers; see "More receivers on one map" |
 
 The app checks the options when it starts. If one is wrong, the log names the
-option and what is wrong with it, and the app stops.
+option and what is wrong with it, and the app stops. The exception is
+`extra_sources`, which is only for the map: an entry with a mistake is left
+out, with a warning in the log (`Option 'extra_sources' entry 2 is not used:
+...`), and the app keeps receiving and feeding. The other entries keep their
+tabs.
 
 `device_serial`: the serial number is in the log line
 `rtlsdr: using device #0: ... SN <serial>`. Fill it in when another app uses a
@@ -274,8 +283,11 @@ first start; the longer periods fill up with time.
 - Older copies (`auto-backup-...`, one per week, removed after 60 days) are
   kept next to the current file. If the current file cannot be read at
   start-up, the app uses the copy of this or last week. If nothing can be read
-  while there is data, it collects no statistics rather than overwrite them,
-  and says so in the log; the receiver keeps working.
+  while there is data, it tries three times, a minute apart. Then it gives the
+  files it could not read another name (`localhost.tar.gz.unreadable-<date>`)
+  and starts with empty graphs, and says so in the log. The files that were
+  set aside are removed after 60 days. The receiver keeps working all the
+  time.
 - The system graphs show the whole machine, not only this app. The disk graph
   needs a disk with a usual name (`mmcblk0`, `sda`, `nvme0n1`); the temperature
   graph needs `/sys/class/thermal/thermal_zone0`.
@@ -283,13 +295,27 @@ first start; the longer periods fill up with time.
   `graphs1090` from the data of the app (for example by removing and
   installing the app, which also removes the feeder ID; note it first).
 
+## When something goes wrong: what the app does itself
+
+| What happens | What the app does |
+|---|---|
+| The stick is unplugged, or cannot be opened | Keeps running and tries again: after 5, 10, 20 seconds and so on, then every 5 minutes, for as long as it takes. The maps of other receivers, the tabs and the graphs keep working. Plug the stick in and reception returns within 5 minutes, or at once after a restart of the app |
+| The decoder crashes | Started again, with the same growing pause |
+| The decoder runs but hears nothing for 15 minutes | A warning in the log (antenna, cable, or the external receiver), repeated every 6 hours, and a line when messages come back. Nothing is restarted |
+| piaware, the web server, the map decoder, a relay, the graphs | Each is started again by itself after a short pause, with a line in the log |
+| The external receiver or an extra receiver is away | Tried again every 30 seconds; the log says so at once and then every 10 minutes |
+| FlightAware refuses the login | Tried again every 30 minutes; see Troubleshooting |
+
 ## Watchdog
 
 Switch on **Watchdog** on the Info tab. Home Assistant then restarts the app
-when the decoder hangs for about two minutes, and when the app stops because
-the stick cannot be opened or the decoder keeps crashing. A decoder that runs
-but receives nothing (no antenna, an external source that is down) is not
-restarted.
+when a restart can help: when the decoder runs but stopped refreshing its
+data for about two minutes, when the web server no longer answers, and when
+the app has stopped. It does not restart the app while the app waits for a
+stick that is missing, and not for a decoder that runs but receives nothing
+(no antenna, an external source that is down): a restart does not help there.
+Home Assistant gives up after five attempts and then shows a repair
+notification.
 
 ## Network
 
@@ -303,22 +329,50 @@ No ports are open on the host by default. The map is in the sidebar. On the
 | 30105 | Beast output of the MLAT results |
 | 30003 | BaseStation (SBS) output |
 
+Inside the app more ports listen. They cannot be opened on the host, but
+Home Assistant and the other apps on the same machine can reach them, because
+all apps share one internal network:
+
+| Port | Listens on | Use |
+|---|---|---|
+| 8080 | all addresses | The page in the sidebar; the web server refuses every address but that of Home Assistant |
+| 30002 | all addresses | Raw output of the decoder |
+| 30004 | all addresses | Only with `receiver_type: external`: the input for the Beast data of that receiver |
+| 30104 | all addresses | Input of the decoder for the MLAT results of piaware |
+| 30106 | all addresses | BaseStation output of the MLAT results (piaware, while MLAT runs) |
+| 31004 | this app only | Input of the map decoder |
+
 Anyone on your network can read an opened port. Other apps and Home Assistant
 itself reach port 8081 without opening it, at `http://<hostname>:8081`; the
 host name is on the Info tab. On that port `/tar1090/` is the map of all
 receivers and `/skyaware/` the map of this receiver; `/combined/data/aircraft.json`
 has the aircraft of all receivers. `/health` answers 200 while the decoder runs and
-refreshes its data, and 503 when it does not. It does not tell whether aircraft
-are received: for that, look at the radio state in `/status.json`.
+refreshes its data, and 503 when it does not: with `"status": "no_decoder"`
+while the app waits for a decoder that cannot start (a missing stick), and
+`"stale"` when the decoder hangs. The status code does not tell whether
+aircraft are received; for that the answer also has the number of messages of
+the last minute and the four indicators of piaware (piaware, FlightAware,
+MLAT, radio).
 
 ## Troubleshooting
 
 **The stick is not found.** The log shows
 `rtlsdr: no supported devices found.` or
 `rtlsdr: no device matching '...' found.`, then
-`dump1090-fa exited with code ...`, and after five attempts the app stops.
-Try another USB port or a powered hub, and check `device_serial`: with a wrong
-serial number the stick is not found either.
+`dump1090-fa exited with code 1 (failure 1), next attempt in 5 seconds`. The
+app keeps running and keeps trying, in the end every 5 minutes; the log then
+says `The decoder does not start`. Try another USB port or a powered hub, and
+check `device_serial`: with a wrong serial number the stick is not found
+either. After plugging the stick in, wait 5 minutes or restart the app.
+
+**The app stops right after it starts.** An option is wrong: the log names it
+in a line that starts with `Option`, followed by `The configuration is not
+valid`. Correct it on the Configuration tab and start the app. With Watchdog
+on, Home Assistant first tries to start the app a few times.
+
+**A receiver is missing on the map, or its tabs are gone.** The log has
+`Option 'extra_sources' entry ... is not used` with the reason, or `Receiver
+pages: ...` when the address of that receiver could not be used.
 
 **The stick is in use.** The log shows `usb_claim_interface error -6` or
 `rtlsdr: error opening the RTLSDR device`. Another app has the stick open; two
@@ -330,7 +384,8 @@ operating system loads a TV driver for the stick, and the decoder takes the
 stick over. Nothing has to be blacklisted. When the app stops, the driver takes
 the stick back.
 
-**No aircraft.** Check the antenna and its cable first. The log line
+**No aircraft.** After 15 minutes without a single message the log says `No
+messages were received in the last 15 minutes`. Check the antenna and its cable first. The log line
 `rtlsdr: tuner gain set to ...` shows that the stick works. Indoors and without
 a view of the sky the range is small. Try `gain: max` if `autogain` settles
 very low.
@@ -376,6 +431,15 @@ to make before the update.
 - A changed position at FlightAware is picked up at the next start of the app.
 - The receiver position is only as private as `json_location_accuracy` and the
   ports you open: on port 8081 everyone on your network can read it.
+- The log never shows a full feeder ID or the receiver position. It does show
+  the FlightAware user name the feeder is claimed by and the address of its
+  statistics page, as piaware prints them; `/status.json` on port 8081 has
+  that address too. Look for them before you paste a log somewhere.
+- Other apps on the same Home Assistant can reach the ports of the decoder
+  (see Network). An app that sends Beast data to port 30104, or to 30004 with
+  an external receiver, adds it to what this app feeds to FlightAware. Only
+  install apps you trust; the same holds for a PiAware installed in the usual
+  way.
 - The app asks Home Assistant for its location once at each start. For that it
   has access to the Home Assistant API; it makes no other call.
 - The map needs internet for its background.

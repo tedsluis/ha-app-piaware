@@ -170,6 +170,30 @@ process_user() {
         echo "not found"' _ "$1"
 }
 
+# root_processes: the command lines of processes that run as root and are not
+# part of the service manager (s6). Reads /proc, see process_user.
+root_processes() {
+    app_exec bash -c '
+        for dir in /proc/[0-9]*; do
+            [[ "${dir}" == "/proc/$$" ]] && continue
+            [[ "$(awk "/^Uid:/ {print \$2}" "${dir}/status" 2>/dev/null)" == "0" ]] || continue
+            [[ "$(awk "/^PPid:/ {print \$2}" "${dir}/status" 2>/dev/null)" == "$$" ]] && continue
+            line="$(tr "\0" " " < "${dir}/cmdline" 2>/dev/null)"
+            line="${line#/usr/bin/qemu* }"
+            case "${line}" in
+                "" | s6-* | /package/admin/* | /command/*) ;;
+                *) echo "${line}" ;;
+            esac
+        done'
+}
+
+# listening <tcp|tcp6>: the listening sockets of the app, "<address>:<port>" each
+listening() {
+    app_exec bash -c 'while read -r _ local _ state _; do
+        if [[ "${state}" == "0A" ]]; then echo "${local%:*}:$((16#${local##*:}))"; fi; done < "/proc/net/$1"' _ "$1" \
+        | sort -t: -k2 -n | tr '\n' ' '
+}
+
 # no_secrets_in_log: the log must not contain a full feeder ID or the position
 no_secrets_in_log() {
     local log

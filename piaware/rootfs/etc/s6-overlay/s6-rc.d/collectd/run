@@ -15,15 +15,56 @@ bashio::log.info "Starting collectd (the statistics for the graphs)"
 # finish script, and a stop of the app must never wait for this pause
 if [[ -e "${GRAPHS_FAILED_MARK}" ]]; then
     rm -f "${GRAPHS_FAILED_MARK}"
-    sleep 60
+    sleep 60 &
+    trap 'kill "$!" 2>/dev/null || true; exit 0' TERM INT HUP
+    wait "$!" || true
+    trap - TERM INT HUP
 fi
 
+# A stored database that cannot be read is tried a few times and then set
+# aside, so that the graphs start again by themselves. The file is kept.
+readonly READ_ATTEMPTS=3
+readonly READ_FAILURES_FILE="${STATE_DIR}/collectd.readfail"
+readonly STORE_LINK=/var/lib/collectd/rrd
+
+read_stored() {
+    out="$(s6-setuidgid graphs1090 /bin/bash /usr/share/graphs1090/readback.sh 2>&1)"
+}
+
+# set_aside: gives every stored file that could not be read another name
+set_aside() {
+    local stamp file name
+    stamp="$(date +%Y%m%d-%H%M%S)"
+    while IFS= read -r file; do
+        # readback.sh names the files by the path of its link to /data
+        name="${file#"${STORE_LINK}/"}"
+        [[ "${name}" != "${file}" && "${name}" != */* && -f "${GRAPHS_STORE_DIR}/${name}" ]] || continue
+        if s6-setuidgid graphs1090 mv -- "${GRAPHS_STORE_DIR}/${name}" "${GRAPHS_STORE_DIR}/${name}.unreadable-${stamp}"; then
+            bashio::log.warning "Graphs: ${name} is kept as ${name}.unreadable-${stamp}"
+        fi
+    done < <(sed -n 's/^readback of \(.*\) failed$/\1/p' <<<"${out}")
+}
+
 cd /
-if ! out="$(s6-setuidgid graphs1090 /bin/bash /usr/share/graphs1090/readback.sh 2>&1)"; then
-    bashio::log.warning "Graphs: the stored statistics in ${GRAPHS_STORE_DIR} cannot be read; no statistics are collected, so that nothing is overwritten"
+# Files that were set aside are removed after 60 days, like the weekly copies
+find "${GRAPHS_STORE_DIR}" -maxdepth 1 -type f -name '*.unreadable-*' -mtime +60 -delete 2>/dev/null || true
+if ! read_stored; then
+    failures=$(($(cat "${READ_FAILURES_FILE}" 2>/dev/null || echo 0) + 1))
+    echo "${failures}" > "${READ_FAILURES_FILE}"
+    bashio::log.warning "Graphs: the stored statistics in ${GRAPHS_STORE_DIR} cannot be read (attempt ${failures} of ${READ_ATTEMPTS}); no statistics are collected, so that nothing is overwritten"
     while IFS= read -r line; do bashio::log.warning "Graphs: ${line}"; done <<<"${out}"
-    exit 1
+    # Not when there is no room or no permission: the stored files are fine then
+    if (( failures < READ_ATTEMPTS )) || grep -q "insufficient space or permission" <<<"${out}"; then
+        exit 1
+    fi
+    bashio::log.warning "Graphs: the stored statistics are set aside and the graphs start empty"
+    set_aside
+    if ! read_stored; then
+        while IFS= read -r line; do bashio::log.warning "Graphs: ${line}"; done <<<"${out}"
+        exit 1
+    fi
 fi
+rm -f "${READ_FAILURES_FILE}"
 if grep -q "was successful" <<<"${out}"; then
     bashio::log.info "Graphs: continuing with the statistics stored in ${GRAPHS_STORE_DIR}"
 else

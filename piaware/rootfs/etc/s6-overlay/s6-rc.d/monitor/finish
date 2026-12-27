@@ -1,0 +1,10 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# The monitor only writes to the log. It is started again when it stops, after
+# a pause which the run script takes.
+# Arguments from s6: the exit code (256 when killed by a signal) and the signal.
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+finish_restart monitor "The monitor" "${1}" "${2:-0}" 60

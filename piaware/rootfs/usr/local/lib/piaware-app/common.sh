@@ -34,6 +34,18 @@ export MAX_NAME_LENGTH=40
 # Beast connection is never silent for that long.
 export BEAST_SOURCE_OPTIONS="connect-timeout=10,keepalive,keepidle=30,keepintvl=10,keepcnt=3"
 export BEAST_SILENCE_LIMIT=150
+# What the services keep between their starts. A new container starts empty.
+export STATE_DIR="/run/piaware-app"
+# The extra sources that passed the check (written by init-config); an entry
+# that was refused is null, so that the numbers of the others stay the same
+export SOURCES_FILE="${STATE_DIR}/sources.json"
+# Written by the finish script of the decoder when it could not start: the time
+# of the next attempt. /health reads it to tell "waiting" from "hanging".
+export DECODER_RETRY_FILE="${STATE_DIR}/decoder.retry"
+export DECODER_FAILURES_FILE="${STATE_DIR}/decoder.failures"
+export DECODER_STARTED_FILE="${STATE_DIR}/decoder.started"
+# The relays run as nobody and keep the last message of socat here
+export RELAY_STATE_DIR="${STATE_DIR}/relay"
 export UUID_REGEX='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 
 # option <name> [default]: value from options.json; missing, null and "" give the default.
@@ -55,20 +67,21 @@ short_id() {
     printf '%s' "${1:0:8}"
 }
 
-# extra_sources: one line per extra source, "<host> <port> <mlat port or ->"
+# extra_sources: one line per extra source that is used,
+# "<host> <port> <mlat port or ->"
 extra_sources() {
-    jq -r '(.extra_sources // [])[]
+    jq -r '.[] | select(. != null)
         | [.host, (.port // 30005), (.mlat_port // "-")] | map(tostring) | join(" ")' \
-        "${OPTIONS_FILE}" 2>/dev/null || true
+        "${SOURCES_FILE}" 2>/dev/null || true
 }
 
-# receiver_pages: one line per extra source with a web_port,
-# "<number in the list> <host> <web port>"
+# receiver_pages: one line per extra source that is used and has a web_port,
+# "<number in the list of the options> <host> <web port>"
 receiver_pages() {
-    jq -r '(.extra_sources // []) | to_entries[]
-        | select(.value.web_port != null)
+    jq -r 'to_entries[]
+        | select(.value != null and .value.web_port != null)
         | [(.key + 1), .value.host, .value.web_port] | map(tostring) | join(" ")' \
-        "${OPTIONS_FILE}" 2>/dev/null || true
+        "${SOURCES_FILE}" 2>/dev/null || true
 }
 
 # socat_source <host> <port>: the socat address of a TCP source; an IPv6
@@ -149,12 +162,31 @@ is_self() {
 # The pause itself is taken by the run script (restart_pause): s6 waits for a
 # finish script, and a stop of the app must never wait for a pause.
 restart_after() {
-    echo "$2" > "/run/piaware-app/$1.pause"
+    echo "$2" > "${STATE_DIR}/$1.pause"
+}
+
+# finish_restart <service> <name in the log> <exit code> <signal> <seconds>:
+# the whole finish script of a service that is simply started again. A normal
+# stop (exit 0, or ended by SIGHUP, SIGINT or SIGTERM) says nothing.
+finish_restart() {
+    local service="$1" name="$2" code="$3" signal="${4:-0}" delay="$5"
+    if [[ "${code}" -eq 0 ]]; then
+        return 0
+    fi
+    if [[ "${code}" -eq 256 ]]; then
+        if [[ "${signal}" -eq 1 || "${signal}" -eq 2 || "${signal}" -eq 15 ]]; then
+            return 0
+        fi
+        bashio::log.warning "${name} was killed by signal ${signal}, restarting in ${delay} seconds"
+    else
+        bashio::log.warning "${name} exited with code ${code}, restarting in ${delay} seconds"
+    fi
+    restart_after "${service}" "${delay}"
 }
 
 # restart_pause <service>: first line of work in a run script
 restart_pause() {
-    local mark="/run/piaware-app/$1.pause" delay
+    local mark="${STATE_DIR}/$1.pause" delay
     [[ -e "${mark}" ]] || return 0
     delay="$(head -n 1 "${mark}" 2>/dev/null || true)"
     rm -f "${mark}"

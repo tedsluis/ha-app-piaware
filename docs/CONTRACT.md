@@ -56,19 +56,26 @@ Supervisor discovery is described in section 5.
 ### 3.1 `/health`
 
 Status 200 when the decoder refreshed `aircraft.json` less than 60 seconds
-ago, otherwise 503. The body has the same shape in both cases. It tells that
-the decoder runs, not that it receives anything: with no antenna or with an
-external source that is down it stays 200. For "receiving", use `radio.status`
-in `/status.json` or the message counts in `/data/stats.json`.
+ago, otherwise 503. The body has the same shape in all cases. The status code
+tells that the decoder runs, not that it receives anything: with no antenna
+or with an external source that is down it stays 200. For "receiving", use
+`messages_last1min` and `radio` here, or `/status.json` and `/data/stats.json`.
 
 | Field | Type | Present | Meaning |
 |---|---|---|---|
-| `status` | string | always | `ok` or `stale` |
+| `status` | string | always | `ok`; `stale`: the decoder should run but does not refresh its data; `no_decoder` (since 0.11.0): the decoder could not start, for example because the stick is missing, and the app waits before it tries again. Treat every value but `ok` as "not receiving" |
 | `aircraft_json_age` | integer, seconds | always | age of `aircraft.json`; `-1` when the file does not exist |
+| `messages_last1min` | integer or null | since 0.11.0 | messages the decoder counted in its last full minute (`last1min.messages` of `/data/stats.json`); `null` when `status` is not `ok` or in the first minute after a start |
+| `piaware`, `flightaware`, `mlat`, `radio` | string | since 0.11.0 | the indicators of `/status.json` (`piaware`, `adept`, `mlat`, `radio`): `green`, `amber` or `red`, and `unknown` when piaware does not run or its status is out of date |
 | `app_version` | string | always | version of the app, for example `0.5.0` |
 | `contract_version` | integer | always | version of this document |
 
-Fixtures: `health.json`, `health_stale.json`.
+The fields that came with 0.11.0 are information: they never change the status
+code. The Docker health check of the container is narrower than this
+endpoint: it fails for `stale` and when the web server does not answer, not
+for `no_decoder`, because a restart of the app does not bring a stick back.
+
+Fixtures: `health.json`, `health_stale.json`, `health_no_decoder.json`.
 
 ### 3.2 `/data/receiver.json`
 

@@ -72,6 +72,8 @@ grep -q 'href="graphs1090/"' <<<"$(http_body "${CLIENT_IP}" "${BASE}/")" || fail
 
 step "the services run as their own user, the database is private"
 [[ "$(process_user '(/usr/bin/qemu[^ ]* )?/usr/sbin/collectd')" == "graphs1090" ]] || fail "collectd runs as $(process_user '(/usr/bin/qemu[^ ]* )?/usr/sbin/collectd')"
+[[ "$(process_user '(/usr/bin/|/bin/)?bash /usr/bin/bashio /usr/local/lib/piaware-app/graphs-save')" == "graphs1090" ]] \
+    || fail "graphs-save runs as $(process_user '(/usr/bin/|/bin/)?bash /usr/bin/bashio /usr/local/lib/piaware-app/graphs-save')"
 [[ "$(process_user '(/usr/bin/qemu[^ ]* )?/bin/bash /usr/share/graphs1090/service-graphs1090.sh')" == "graphs1090" ]] || fail "graphs1090 runs as $(process_user '(/usr/bin/qemu[^ ]* )?/bin/bash /usr/share/graphs1090/service-graphs1090.sh')"
 [[ "$(app_exec stat -c '%U %a' /data/graphs1090)" == "graphs1090 700" ]] || fail "/data/graphs1090: $(app_exec stat -c '%U %a' /data/graphs1090)"
 app_exec s6-setuidgid graphs1090 test ! -r /data/piaware/feeder_id || fail "the user of the graphs can read the feeder ID"
@@ -115,6 +117,38 @@ stop_app
 ((SECONDS - started < 20)) || fail "the stop took $((SECONDS - started)) seconds with a failing collectd"
 [[ "$("${ENGINE}" inspect -f '{{.State.ExitCode}}' "${APP}")" == "0" ]] || fail "exit code after a stop with a failing collectd"
 [[ "$(app_data 'sha256sum < /data/graphs1090/localhost.tar.gz')" == "${before}" ]] || fail "the damaged database was overwritten"
+
+step "after three attempts the damaged database is set aside and the graphs start empty"
+start_app
+wait_for_log "cannot be read (attempt 1 of 3)" 120
+wait_for_log "cannot be read (attempt 3 of 3)" 200
+wait_for_log "Graphs: the stored statistics are set aside and the graphs start empty" 10
+wait_for_log "Graphs: localhost.tar.gz is kept as localhost.tar.gz.unreadable-" 10
+wait_for_log "Graphs: no stored statistics, starting with empty graphs" 30
+wait_until 240 "the database of the aircraft counts, after the damaged one was set aside" has_rrd
+kept="$(app_exec bash -c 'ls /data/graphs1090/localhost.tar.gz.unreadable-*')"
+[[ "$(app_exec sha256sum "${kept}" | cut -d' ' -f1)" == "${before%% *}" ]] || fail "the file that was set aside is not the damaged database"
+[[ "$(app_exec stat -c '%U' "${kept}")" == "graphs1090" ]] || fail "owner of the file that was set aside"
+stop_app
+# The stop wrote a new, readable database next to it
+app_data 'tar -tzf /data/graphs1090/localhost.tar.gz >/dev/null' || fail "no readable database after the stop"
+
+step "a stop of the hourly save waits for a write that is under way"
+# The real script with a slow stand-in for the writer of graphs1090: a stop in
+# the middle of a write must let it finish, so that two writers never overlap
+# shellcheck disable=SC2016  # the script below must expand inside the container
+out="$("${ENGINE}" run --rm --network none --platform "linux/${ARCH}" --tmpfs /tmp \
+    -e GRAPHS_SAVE_EVERY=1 --entrypoint /bin/bash "${IMAGE}" -c '
+    mkdir -p /tmp/graphs1090-cache
+    printf "%s\n" "#!/bin/bash" "echo begin >> /tmp/writer.log" "sleep 4" "echo end >> /tmp/writer.log" \
+        > /usr/local/share/graphs1090/writeback.sh
+    /usr/bin/bashio /usr/local/lib/piaware-app/graphs-save &
+    pid=$!
+    until grep -q begin /tmp/writer.log 2>/dev/null; do sleep 0.2; done
+    kill -TERM "${pid}"
+    wait "${pid}"
+    echo "exit $? $(tr "\n" " " < /tmp/writer.log)"' 2>&1 | tail -n 1)"
+[[ "${out}" == "exit 0 begin end " ]] || fail "the stop did not wait for the write: ${out}"
 
 step "nothing secret in the log"
 no_secrets_in_log

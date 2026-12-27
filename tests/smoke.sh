@@ -56,6 +56,7 @@ out="$(in_image "printf '%s\n' 'my feeder ID is ${TEST_FEEDER_ID}' \
     'mlat-client(308): Using UDP transport to 192.0.2.7 port 8036' \
     'Starting faup1090: /usr/lib/piaware/helpers/faup1090 --stdout --lat ${TEST_LAT} --lon ${TEST_LON}' \
     'gpsd reported location: ${TEST_LAT}, ${TEST_LON}, 7m' \
+    'Autodetected receiver location: ${TEST_LAT}0, ${TEST_LON}0 at 7m AMSL' \
     'an ordinary line' | /usr/local/lib/piaware-app/log-filter")"
 [[ "${out}" == *"my feeder ID is 0a1b2c3d-... (hidden)"* ]] || fail "feeder ID not masked: ${out}"
 [[ "${out}" == *"/data/piaware/feeder_id"* ]] || fail "no hint where to find the feeder ID"
@@ -64,6 +65,7 @@ out="$(in_image "printf '%s\n' 'my feeder ID is ${TEST_FEEDER_ID}' \
     || fail "MLAT server address or key not masked: ${out}"
 out2="$(in_image "printf '%s\n' 'logged in to FlightAware as user someone' | /usr/local/lib/piaware-app/log-filter")"
 [[ "${out2}" != *"not claimed"* ]] || fail "claim hint printed for a claimed feeder"
+[[ "${out}" == *"Autodetected receiver location: (hidden)"* ]] || fail "the position a decoder prints is not masked: ${out}"
 [[ "${out}" == *"an ordinary line"* ]] || fail "an ordinary line was changed"
 [[ "${out}" != *"${TEST_FEEDER_ID}"* && "${out}" != *"12.34"* && "${out}" != *"65.43"* ]] \
     || fail "the filter leaks: ${out}"
@@ -104,6 +106,15 @@ step "every service runs as the intended user"
 [[ "$(process_user '/usr/bin/dump1090-fa ')" == "dump1090" ]] || fail "dump1090-fa: $(process_user '/usr/bin/dump1090-fa ')"
 [[ "$(process_user '/usr/bin/piaware ')" == "piaware" ]] || fail "piaware: $(process_user '/usr/bin/piaware ')"
 [[ "$(process_user '/usr/sbin/lighttpd ')" == "www-data" ]] || fail "lighttpd: $(process_user '/usr/sbin/lighttpd ')"
+for pattern in '(/usr/bin/|/bin/)?bash /usr/bin/bashio /usr/local/lib/piaware-app/relay-service beast' \
+    '(/usr/bin/|/bin/)?bash /usr/bin/bashio /usr/local/lib/piaware-app/relay-service map' \
+    '(/usr/bin/|/bin/)?bash /usr/bin/bashio /usr/local/lib/piaware-app/monitor'; do
+    [[ "$(process_user "${pattern}")" == "nobody" ]] || fail "${pattern##*/} runs as $(process_user "${pattern}")"
+done
+[[ "$(process_user '(/usr/bin/|/bin/)?bash /usr/bin/bashio /usr/local/lib/piaware-app/graphs-save')" == "graphs1090" ]] \
+    || fail "graphs-save runs as $(process_user '(/usr/bin/|/bin/)?bash /usr/bin/bashio /usr/local/lib/piaware-app/graphs-save')"
+out="$(root_processes)"
+[[ -z "${out}" ]] || fail "a process outside the service manager runs as root: ${out}"
 
 step "the Supervisor token is gone once the services run"
 out="$(app_exec bash -c 'ls /run/s6/container_environment/ | grep -E "TOKEN" || true')"
@@ -145,6 +156,12 @@ jq -e '.piaware and .radio' <<<"${body}" >/dev/null || fail "status.json: ${body
 body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/health")"
 jq -e '.status == "ok" and .contract_version == 1 and (.app_version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' \
     <<<"${body}" >/dev/null || fail "health: ${body}"
+# Information that never changes the status code: the messages of the last
+# minute and the indicators of piaware (it cannot reach FlightAware here)
+jq -e '(.messages_last1min == null or (.messages_last1min | type) == "number")
+    and .piaware == "green" and .flightaware == "red"
+    and (.mlat | test("^(green|amber|red|unknown)$")) and (.radio | test("^(green|amber|red|unknown)$"))' \
+    <<<"${body}" >/dev/null || fail "health, the information fields: ${body}"
 body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/skyaware/")"
 [[ "${body}" == *"SkyAware"* ]] || fail "the page on /skyaware/ is not SkyAware"
 [[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/data/")" == "403" ]] || fail "directory listing is not refused"
@@ -188,14 +205,29 @@ step "/health turns 503 when the decoder hangs, and recovers"
 app_exec bash -c 'for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/dev/null | grep -Eq "^(/usr/bin/qemu[^ ]* )?/usr/bin/dump1090-fa " && kill -STOP "${d#/proc/}"; done; true'
 sleep 66
 [[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/health")" == "503" ]] || fail "/health is not 503 with a stopped decoder"
+[[ "$(http_body 172.30.32.20 "http://${APP_IP}:8081/health" | jq -r '.status')" == "stale" ]] || fail "/health does not say 'stale'"
 app_exec /usr/local/bin/healthcheck >/dev/null && fail "the HEALTHCHECK command still passes"
 app_exec bash -c 'for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/dev/null | grep -Eq "^(/usr/bin/qemu[^ ]* )?/usr/bin/dump1090-fa " && kill -CONT "${d#/proc/}"; done; true'
 sleep 5
 [[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/health")" == "200" ]] || fail "/health does not recover"
 
+step "a web server that hangs makes the container unhealthy; one that dies comes back"
+app_exec /usr/local/bin/healthcheck >/dev/null || fail "the HEALTHCHECK command fails on a healthy app"
+web_signal() {
+    app_exec bash -c 'for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/dev/null | grep -Eq "^(/usr/bin/qemu[^ ]* )?/usr/sbin/lighttpd " && kill "-$1" "${d#/proc/}"; done; true' _ "$1"
+}
+web_signal STOP
+app_exec /usr/local/bin/healthcheck >/dev/null && fail "the HEALTHCHECK command passes while the web server hangs"
+web_signal CONT
+app_exec /usr/local/bin/healthcheck >/dev/null || fail "the HEALTHCHECK command does not recover"
+web_signal KILL
+wait_for_log "The web server was killed by signal 9, restarting in 5 seconds" 20
+sleep 12
+[[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/health")" == "200" ]] || fail "the web server did not come back"
+
 step "a crash by a signal is counted and reported"
 app_exec bash -c 'for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/dev/null | grep -Eq "^(/usr/bin/qemu[^ ]* )?/usr/bin/dump1090-fa " && kill -SEGV "${d#/proc/}"; done; true'
-wait_for_log "dump1090-fa was killed by signal 11 (failure 1 of 5), restarting in 5 seconds" 20
+wait_for_log "dump1090-fa was killed by signal 11 (failure 1), next attempt in 5 seconds" 20
 sleep 12
 [[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/health")" == "200" ]] || fail "the decoder did not come back after a crash"
 app_running || fail "the container stopped after one crash"

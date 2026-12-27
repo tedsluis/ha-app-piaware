@@ -1,6 +1,11 @@
 {
   "status": "stale",
   "aircraft_json_age": 67,
-  "app_version": "0.5.0",
+  "messages_last1min": null,
+  "piaware": "green",
+  "flightaware": "red",
+  "mlat": "red",
+  "radio": "red",
+  "app_version": "0.11.0",
   "contract_version": 1
 }

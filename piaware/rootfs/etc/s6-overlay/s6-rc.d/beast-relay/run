@@ -2,40 +2,27 @@
 # shellcheck shell=bash
 # ==============================================================================
 # beast-relay: with an external receiver, copies its Beast stream into the
-# local dump1090-fa. Idle when the RTL-SDR stick is used.
+# local dump1090-fa. Idle when the RTL-SDR stick is used. The relay runs as the
+# user nobody from its first line (relay-service).
 # ==============================================================================
 # shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
 source /usr/local/lib/piaware-app/common.sh
 
 bashio::log.level "$(option log_level info)"
+restart_pause beast-relay
 
 if [[ "$(option receiver_type rtlsdr)" != "external" ]]; then
     exec s6-setuidgid nobody sleep infinity
 fi
 
-host="$(option external_host)"
-port="$(option external_port 30005)"
+APP_LOG_LEVEL="$(option log_level info)"
+EXTERNAL_HOST="$(option external_host)"
+EXTERNAL_PORT="$(option external_port 30005)"
+export APP_LOG_LEVEL EXTERNAL_HOST EXTERNAL_PORT
 
-if [[ -z "${host}" ]]; then
+if [[ -z "${EXTERNAL_HOST}" ]]; then
     bashio::log.fatal "receiver_type is 'external' but external_host is empty"
-    exec sleep infinity
+    exec s6-setuidgid nobody sleep infinity
 fi
 
-# Opened by this root shell, so it must not be in a directory others can write to
-readonly ERROR_FILE=/run/piaware-app/beast-relay.err
-
-source_address="$(socat_source "${host}" "${port}")"
-
-wait_for_port "${BEAST_INPUT_PORT}" 15
-bashio::log.info "Relaying Beast data from ${host}:${port}"
-while true; do
-    if s6-setuidgid nobody socat -u -T "${BEAST_SILENCE_LIMIT}" \
-        "${source_address},${BEAST_SOURCE_OPTIONS}" \
-        "TCP:127.0.0.1:${BEAST_INPUT_PORT}" 2>"${ERROR_FILE}"; then
-        bashio::log.warning "Connection to ${host}:${port} closed, reconnecting in 30 seconds"
-    else
-        reason="$(tail -n 1 "${ERROR_FILE}" | sed 's/^.* E //')"
-        bashio::log.warning "No Beast data from ${host}:${port} (${reason}), retrying in 30 seconds"
-    fi
-    sleep 30
-done
+exec s6-setuidgid nobody /usr/bin/bashio /usr/local/lib/piaware-app/relay-service beast
