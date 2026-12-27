@@ -8,7 +8,7 @@
 <style>
   html, body { height: 100%; margin: 0; }
   body { display: flex; flex-direction: column; font: 14px/1.2 system-ui, sans-serif; }
-  nav { display: flex; background: #17202b; }
+  nav { display: flex; flex-wrap: wrap; background: #17202b; }
   nav a { color: #d5dde6; padding: 8px 16px; text-decoration: none; }
   nav a:hover, nav a:focus { color: #fff; background: #223142; }
   nav a[aria-current="page"] { color: #fff; background: #2d4259; }
@@ -28,8 +28,11 @@
 (function () {
   "use strict";
   var view = document.getElementById("view");
-  var links = document.querySelectorAll("nav a");
+  var nav = document.querySelector("nav");
+  var wanted = location.hash.replace("#", "");
+  var chosen = false;
   function show(page) {
+    var links = nav.querySelectorAll("a");
     var found = null;
     links.forEach(function (link) {
       if (link.dataset.page === page) { found = link; }
@@ -42,13 +45,50 @@
     view.src = found.getAttribute("href");
     try { history.replaceState(null, "", "#" + found.dataset.page); } catch (e) { /* not essential */ }
   }
-  links.forEach(function (link) {
+  function listen(link) {
     link.addEventListener("click", function (event) {
       event.preventDefault();
+      chosen = true;
       show(link.dataset.page);
     });
-  });
-  show(location.hash.replace("#", ""));
+  }
+  // A tab for a page of another receiver. The name is text from the options:
+  // it is set as text, never as HTML.
+  function add(page, href, text, title, after) {
+    var link = document.createElement("a");
+    link.href = href;
+    link.dataset.page = page;
+    link.title = title;
+    link.textContent = text;
+    nav.insertBefore(link, after ? after.nextSibling : null);
+    listen(link);
+    // The address asked for a tab that did not exist yet
+    if (page === wanted && !chosen) { show(page); }
+    return link;
+  }
+  var allowed = /^receiver\/[0-9]+\/[A-Za-z0-9._~\/-]*$/;
+  function addReceiver(receiver) {
+    if (typeof receiver.name !== "string" || !allowed.test(receiver.map) || !allowed.test(receiver.graphs)) { return; }
+    var page = "receiver-" + Number(receiver.id);
+    var map = add(page, receiver.map, receiver.name, "The own map of receiver " + receiver.name, null);
+    // Graphs only when that receiver has the page
+    fetch(receiver.graphs, { method: "HEAD", credentials: "same-origin" }).then(function (response) {
+      var type = response.headers.get("Content-Type") || "";
+      if (response.ok && type.indexOf("text/html") === 0) {
+        add(page + "-graphs", receiver.graphs, receiver.name + " graphs",
+          "The own graphs of receiver " + receiver.name, map);
+      }
+    }).catch(function () { /* no graphs tab */ });
+  }
+  nav.querySelectorAll("a").forEach(listen);
+  show(wanted);
+  // The list exists behind Home Assistant ingress only; without it the three
+  // tabs above are all there is
+  fetch("receivers.json", { credentials: "same-origin" }).then(function (response) {
+    return response.ok ? response.json() : [];
+  }).then(function (receivers) {
+    if (Array.isArray(receivers)) { receivers.forEach(addReceiver); }
+  }).catch(function () { /* the three tabs remain */ });
 }());
 </script>
 </body>

@@ -22,6 +22,12 @@ export GRAPHS_HTML_DIR="/tmp/graphs1090-html"
 export GRAPHS_CACHE_DIR="/tmp/graphs1090-cache"
 export GRAPHS_STORE_DIR="/data/graphs1090"
 export GRAPHS_FAILED_MARK="/run/piaware-app/collectd.failed"
+# The pages of the extra receivers: a part of the web server configuration and
+# the list the start page reads, both written at start
+export RECEIVERS_CONF="/run/piaware-app/lighttpd-receivers.conf"
+export RECEIVERS_JSON="/run/piaware-app/receivers.json"
+export WEB_PATH_REGEX='^/([A-Za-z0-9_~-][A-Za-z0-9._~-]*/)*$'
+export MAX_NAME_LENGTH=40
 export UUID_REGEX='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 
 # option <name> [default]: value from options.json; missing, null and "" give the default.
@@ -47,6 +53,15 @@ short_id() {
 extra_sources() {
     jq -r '(.extra_sources // [])[]
         | [.host, (.port // 30005), (.mlat_port // "-")] | map(tostring) | join(" ")' \
+        "${OPTIONS_FILE}" 2>/dev/null || true
+}
+
+# receiver_pages: one line per extra source with a web_port,
+# "<number in the list> <host> <web port>"
+receiver_pages() {
+    jq -r '(.extra_sources // []) | to_entries[]
+        | select(.value.web_port != null)
+        | [(.key + 1), .value.host, .value.web_port] | map(tostring) | join(" ")' \
         "${OPTIONS_FILE}" 2>/dev/null || true
 }
 

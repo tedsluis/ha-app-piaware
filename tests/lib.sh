@@ -208,3 +208,47 @@ wait_for_aircraft() {
     done
     fail "$1 has '${got}', expected '$2'"
 }
+
+# --- a stand-in for the web pages of another receiver ---------------------------
+# start_web_receiver <name> <ip> <port> [network alias]
+# Serves "/" (map), "/graphs1090/" (graphs), "/skyaware/" (another map) and
+# "/headers" (the request headers it received); anything else is a 404. Every
+# request line and header is written to ${WORK}/web-<name>/requests.log.
+start_web_receiver() {
+    local name="$1" ip="$2" port="$3" alias="${4:-}" network
+    cat > "${WORK}/web-serve.sh" <<'SERVE'
+#!/bin/bash
+headers=""
+IFS= read -r request
+request="${request%$'\r'}"
+while IFS= read -r line; do
+    line="${line%$'\r'}"
+    [[ -z "${line}" ]] && break
+    headers+="${line}"$'\n'
+done
+printf '%s\n%s' "${request}" "${headers}" >> /log/requests.log
+path="${request#* }"; path="${path%% *}"; path="${path%%\?*}"
+code="200 OK"; type="text/html"
+case "${path}" in
+    /) body="<html><body>MAP PAGE of the stand-in</body></html>" ;;
+    /graphs1090/) body="<html><body>GRAPHS PAGE of the stand-in</body></html>" ;;
+    /skyaware/) body="<html><body>SKYAWARE PAGE of the stand-in</body></html>" ;;
+    /headers) type="text/plain"; body="${headers}" ;;
+    *) code="404 Not Found"; body="not here" ;;
+esac
+printf 'HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %s\r\nConnection: close\r\n\r\n' \
+    "${code}" "${type}" "${#body}"
+[[ "${request}" == HEAD* ]] || printf '%s' "${body}"
+SERVE
+    chmod 755 "${WORK}/web-serve.sh"
+    mkdir -p "${WORK}/web-${name}"
+    chmod 777 "${WORK}/web-${name}"
+    network="${NETWORK}:ip=${ip}"
+    [[ -n "${alias}" ]] && network+=",alias=${alias}"
+    "${ENGINE}" rm -f "${name}" >/dev/null 2>&1 || true
+    "${ENGINE}" run -d --name "${name}" --platform "linux/${ARCH}" \
+        --network "${network}" --stop-timeout 1 \
+        -v "${WORK}/web-serve.sh:/serve.sh:ro,z" -v "${WORK}/web-${name}:/log:z" \
+        --entrypoint socat "${IMAGE}" \
+        "TCP-LISTEN:${port},fork,reuseaddr" EXEC:/serve.sh >/dev/null
+}

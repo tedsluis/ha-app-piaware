@@ -15,6 +15,7 @@ Assistant into an ADS-B receiver:
 - **graphs1090** draws how the receiver performs over hours, days and years.
 - Other receivers on your network can be added to the tar1090 map, for one
   picture of everything you receive. Each receiver keeps feeding by itself.
+  Their own maps and graphs can be shown as extra tabs.
 - The local JSON (`aircraft.json`, `stats.json`, `/health`) is available to
   Home Assistant and other apps; see [docs/CONTRACT.md](docs/CONTRACT.md).
 

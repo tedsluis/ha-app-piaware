@@ -100,6 +100,17 @@ check "a graph was drawn in the last ten minutes" \
     '[[ -n "$(in_app find /tmp/graphs1090 -name "*-2h.png" -mmin -10 | head -n 1)" ]]'
 check "the temperature of the system is recorded" \
     'in_app test -s /tmp/collectd/localhost/table-localhost/gauge-cpu_temp.rrd'
+# The own pages of other receivers, when configured
+pages="$(in_app jq -r '.[] | "\(.id)"' /run/piaware-app/receivers.json 2>/dev/null | tr '\n' ' ')"
+check "the list of receiver pages is readable" 'in_app jq -e "type == \"array\"" /run/piaware-app/receivers.json'
+for number in ${pages}; do
+    target="$(in_app awk -v n="${number}" '
+        $0 ~ "\\^/receiver/" n "/" { found = 1 }
+        found && /"host" =>/ { gsub(/[",]/, ""); print $7 ":" $10; exit }' /run/piaware-app/lighttpd-receivers.conf)"
+    check "the pages of receiver ${number} answer" \
+        '[[ "$(in_app curl -s -o /dev/null -m 8 -w "%{http_code}" "http://${target}/")" =~ ^(200|30[1278])$ ]]'
+done
+echo "  info  receivers with their own pages: ${pages:-none}"
 echo "  info  graphs stored in /data: $(in_app bash -c 'du -sh /data/graphs1090 2>/dev/null | cut -f1')"
 echo "  info  MLAT: $(jq -r '.mlat.status + " - " + .mlat.message' <<<"${status}")"
 

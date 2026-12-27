@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.0
+
+Tabs for the own pages of other receivers.
+
+- New fields `name`, `web_port` and `web_path` in `extra_sources`. With
+  `web_port` the sidebar page gets a tab with the own map of that receiver
+  and, if it has graphs1090, a tab with its graphs. The web server of the app
+  passes those pages on; nothing is added to the image.
+- Only behind the login of Home Assistant, not on port 8081. Your login is not
+  sent to the other receiver.
+- Only add receivers you manage yourself: their pages run inside Home
+  Assistant. See "The own pages of another receiver" in the documentation.
+- Existing installations need no action; without `web_port` nothing changes.
+
 ## 0.9.0
 
 Graphs, and aircraft types on the map.

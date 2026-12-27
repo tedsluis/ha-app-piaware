@@ -68,6 +68,18 @@ case_file bad sources-localhost '{"extra_sources":[{"host":"localhost"}]}' "is t
 case_file bad sources-loopback '{"extra_sources":[{"host":"127.0.0.1"}]}' "is this app itself"
 case_file bad sources-loopback6 '{"extra_sources":[{"host":"::1"}]}' "is this app itself"
 case_file bad sources-too-many '{"extra_sources":[{"host":"a"},{"host":"b"},{"host":"c"},{"host":"d"},{"host":"e"},{"host":"f"},{"host":"g"},{"host":"h"},{"host":"i"}]}' "the most is 8"
+case_file ok pages '{"extra_sources":[{"host":"192.0.2.9","name":"Roof","web_port":8080}]}'
+case_file ok pages-path '{"extra_sources":[{"host":"192.0.2.9","web_port":80,"web_path":"/skyaware/"}]}'
+case_file ok pages-name-only '{"extra_sources":[{"host":"192.0.2.9","name":"Dak <b>"}]}'
+case_file ok pages-null '{"extra_sources":[{"host":"192.0.2.9","name":null,"web_port":null,"web_path":null}]}'
+case_file bad pages-bad-port '{"extra_sources":[{"host":"h","web_port":70000}]}' "entry 1: 'web_port'"
+case_file bad pages-path-no-slash '{"extra_sources":[{"host":"h","web_port":80,"web_path":"skyaware"}]}' "entry 1: 'web_path' must be a path"
+case_file bad pages-path-dots '{"extra_sources":[{"host":"h","web_port":80,"web_path":"/../etc/"}]}' "entry 1: 'web_path' must be a path"
+case_file bad pages-path-quote '{"extra_sources":[{"host":"h","web_port":80,"web_path":"/a\"b/"}]}' "entry 1: 'web_path' must be a path"
+case_file bad pages-path-no-port '{"extra_sources":[{"host":"h","web_path":"/skyaware/"}]}' "entry 1: 'web_path' needs 'web_port'"
+case_file bad pages-long-name '{"extra_sources":[{"host":"h","name":"12345678901234567890123456789012345678901"}]}' "entry 1: 'name' is longer"
+case_file bad pages-name-newline '{"extra_sources":[{"host":"h","name":"a\nb"}]}' "entry 1: 'name' must be text"
+case_file bad pages-name-object '{"extra_sources":[{"host":"h","name":{"a":1}}]}' "entry 1: 'name' must be text"
 case_file bad two-problems '{"gain":"loud","ppm":500}' "'ppm'"
 
 step "validate ${count} option files"

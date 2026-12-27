@@ -491,3 +491,53 @@ licence of the Mictronics data.
 Not chosen: removing the database (tar1090 then works as in 0.8.0, without types), and
 building it from the Mictronics file alone with an own conversion script. Either
 remains possible if a source objects: the database is one step in the `Dockerfile`.
+
+## D33. The own pages of another receiver are passed on — decided (2026-12-27)
+
+Approved by the owner (C1-C5 of the plan for 0.10.0). For an extra source with
+`web_port` the web server passes `receiver/<n>/` on to that receiver (`mod_proxy`),
+and the start page adds a tab for its map and, if `receiver/<n>/graphs1090/` answers
+with a page, a tab for its graphs.
+
+Why not a decoder and graphs per receiver inside the app: about 70 MB per receiver,
+graphs1090 is built for one instance, and the result would lack the history, the gain
+and the system graphs that the other receiver already has.
+
+Why not a link or a frame straight to the other receiver: a browser refuses plain HTTP
+inside an HTTPS page, and from outside the network the receiver is not reachable.
+
+Details that are decisions:
+
+- `init-config` writes the proxy blocks to a file that `lighttpd.conf` includes, and
+  looks host names up itself. lighttpd refuses to start on a name it cannot resolve;
+  that would take every page down for one receiver that is away.
+- Ingress only (C2). Port 8081 is for data and can be published without a login.
+- The whole port is passed on, not one path; `web_path` only says where the map is.
+  The graphs are then reachable whatever the path of the map.
+- Whether there is a graphs tab is asked by the start page when it loads, not by the
+  app at start, so a receiver that was off at start gets its tab when it is back.
+- Tabs, not a selector (C3); the bar wraps. Revisit with more than two receivers.
+- The name goes to the page as text (`textContent`), and the start page accepts only
+  paths of the form `receiver/<n>/...` from the list.
+- Reading only: the existing rule that refuses everything but GET and HEAD also covers
+  these pages.
+
+## D34. The pages of another receiver are not shielded from Home Assistant — decided (2026-12-27)
+
+Everything behind ingress has the origin of Home Assistant. Scripts of the other
+receiver therefore run with the rights of a Home Assistant page in the browser.
+
+Tried on 2026-12-27: the response header `Content-Security-Policy: sandbox
+allow-scripts ...` on the passed-on pages, which gives them an origin of their own.
+tar1090 then loads nothing: its requests for data come from origin `null` and the
+browser blocks them (CORS). Allowing them is no way out behind ingress, because a
+request from another origin does not carry the session of Home Assistant.
+
+So the pages are passed on as they are, and `DOCS.md` and the description of the
+option say: only add receivers you manage yourself (C1). What the app does do:
+`Cookie` and `Authorization` are removed from every request that is passed on, so
+the session of the visitor never reaches the other receiver. `tests/receivers.sh`
+checks that; removing the rule makes the test fail (tried).
+
+Not done: removing `Set-Cookie` from the answers of the other receiver. Its scripts
+can set cookies anyway, so it would add nothing.

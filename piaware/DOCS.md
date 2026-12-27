@@ -195,10 +195,59 @@ and the app picks the source up again within half a minute after it returns.
 Distances and range rings on the map are measured from the position of this
 receiver.
 
+### The own pages of another receiver
+
+Many receivers have web pages of their own: a map of what that receiver alone
+sees, and often graphs with its own history. The app can show those pages as
+extra tabs, next to **All receivers**, **This receiver** and **Graphs**. Add
+`name` and `web_port` to the extra source:
+
+```yaml
+- host: 192.168.1.50
+  port: 30005
+  mlat_port: 31005
+  name: Roof
+  web_port: 8080
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | The text on the tabs, at most 40 characters. `Receiver 2`, `Receiver 3` and so on when left out |
+| `web_port` | The port of the web pages of the other receiver. Without it there are no extra tabs for this source |
+| `web_path` | Optional: the path of its map, when that is not `/`. It starts and ends with a slash, for example `/skyaware/` |
+
+This gives a tab **Roof** with its map and, if the other receiver has a page
+at `/graphs1090/`, a tab **Roof graphs**. The app makes nothing itself: its
+web server passes the pages of the other receiver on, under `receiver/<number
+in the list>/`. So the graphs have the history that receiver kept, and they
+cost this machine nothing.
+
+- Tested with ultrafeeder (tar1090 at `/`, graphs1090 at `/graphs1090/`). A
+  receiver with the PiAware SD card image has its map at `/skyaware/` on port
+  80; that combination was not tested. The pages must use relative links;
+  those of tar1090, SkyAware and graphs1090 do.
+- The tabs exist in the sidebar page only, behind the login of Home
+  Assistant; not on port 8081.
+- Everything the other receiver offers on that port can be opened by everyone
+  who may open this page in Home Assistant, also from outside your network if
+  your Home Assistant is reachable there.
+- **Only add receivers you manage yourself.** A page behind Home Assistant
+  ingress counts for the browser as a part of Home Assistant. The scripts of
+  the other receiver, fetched over your network without encryption, therefore
+  run with the same rights in the browser as the pages of this app, and a
+  receiver that was taken over could act as the logged-in user. Shielding the
+  pages from Home Assistant is not possible: tar1090 stops working when it is
+  tried. The app does not send your login (cookie, token) to the other
+  receiver.
+- When the other receiver is off, its tab shows an error of the web server
+  and the graphs tab is not there; the rest of the app does not notice. A host
+  name is looked up when the app starts; when it is not found, the log says so
+  and the tabs appear after the next start.
+
 ## Graphs
 
 The graphs are about this receiver only, not about the extra receivers on the
-map. They need no settings. The first values appear a few minutes after the
+map (for those, see "The own pages of another receiver" above). They need no settings. The first values appear a few minutes after the
 first start; the longer periods fill up with time.
 
 - The statistics are kept in memory, about 25 MB, and are written to the data
@@ -296,6 +345,8 @@ to make before the update.
 - Aircraft types and registrations on the tar1090 map come from a database in
   the image. It is as old as the version of the app; new aircraft show up
   without type until an update.
+- The tabs of another receiver show its pages as they are; the app cannot
+  change or repair them, and they follow the versions of that receiver.
 - The graphs have no settings: units (nautical miles, Celsius) and colours are
   the defaults of graphs1090.
 - piaware cannot update or restart itself here; updates come as a new version

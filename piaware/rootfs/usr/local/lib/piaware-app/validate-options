@@ -54,7 +54,8 @@ valid_host() {
     fi
 }
 
-# extra_sources: a list of {host, port, mlat_port}, for the map only
+# extra_sources: a list of {host, port, mlat_port} for the map, and optionally
+# {name, web_port, web_path} for the pages of that receiver
 if ! jq -e '(.extra_sources // []) | type == "array"' "${OPTIONS_FILE}" >/dev/null 2>&1; then
     problem "'extra_sources' must be a list"
 else
@@ -64,7 +65,7 @@ else
     fi
     own_name="$(hostname 2>/dev/null || true)"
     index=0
-    while IFS=$'\t' read -r kind host port mlat_port; do
+    while IFS=$'\t' read -r kind host port mlat_port web_port web_path name_length name_ok; do
         index=$((index + 1))
         where="'extra_sources' entry ${index}"
         if [[ "${kind}" != "object" ]]; then
@@ -79,7 +80,19 @@ else
             || ( -n "${own_name}" && "${host,,}" == "${own_name,,}" ) ]]; then
             problem "${where}: 'host' is this app itself; its own receiver is always on the map"
         fi
-        for pair in "port:${port}" "mlat_port:${mlat_port}"; do
+        if [[ "${web_path}" != "-" ]]; then
+            if [[ ! "${web_path}" =~ ${WEB_PATH_REGEX} ]]; then
+                problem "${where}: 'web_path' must be a path that starts and ends with a slash, such as /skyaware/"
+            elif [[ "${web_port}" == "-" ]]; then
+                problem "${where}: 'web_path' needs 'web_port'"
+            fi
+        fi
+        if [[ "${name_length}" -gt "${MAX_NAME_LENGTH}" ]]; then
+            problem "${where}: 'name' is longer than ${MAX_NAME_LENGTH} characters"
+        elif [[ "${name_ok}" != "true" ]]; then
+            problem "${where}: 'name' must be text without line breaks or other control characters"
+        fi
+        for pair in "port:${port}" "mlat_port:${mlat_port}" "web_port:${web_port}"; do
             value="${pair#*:}"
             if [[ "${value}" != "-" ]] && { ! is_integer "${value}" || ! in_range "${value}" 1 65535; }; then
                 problem "${where}: '${pair%%:*}' must be a number from 1 to 65535"
@@ -89,7 +102,11 @@ else
         | [type,
            (if type == "object" then ((.host // "") | tostring | if . == "" then "-" else . end) else "-" end),
            (if type == "object" then (.port // "-" | tostring) else "-" end),
-           (if type == "object" then (.mlat_port // "-" | tostring) else "-" end)]
+           (if type == "object" then (.mlat_port // "-" | tostring) else "-" end),
+           (if type == "object" then (.web_port // "-" | tostring) else "-" end),
+           (if type == "object" then ((.web_path // "") | tostring | if . == "" then "-" else . end) else "-" end),
+           (if type == "object" then ((.name // "") | tostring | length) else 0 end),
+           (if type == "object" then ((.name // "") | (type == "string" and (test("[[:cntrl:]]") | not))) else true end)]
         | @tsv' "${OPTIONS_FILE}")
 fi
 
