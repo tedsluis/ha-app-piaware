@@ -104,9 +104,9 @@ check "the temperature of the system is recorded" \
 pages="$(in_app jq -r '.[] | "\(.id)"' /run/piaware-app/receivers.json 2>/dev/null | tr '\n' ' ')"
 check "the list of receiver pages is readable" 'in_app jq -e "type == \"array\"" /run/piaware-app/receivers.json'
 for number in ${pages}; do
-    target="$(in_app awk -v n="${number}" '
-        $0 ~ "\\^/receiver/" n "/" { found = 1 }
-        found && /"host" =>/ { gsub(/[",]/, ""); print $7 ":" $10; exit }' /run/piaware-app/lighttpd-receivers.conf)"
+    # The address and port the web server passes this receiver on to
+    target="$(in_app grep -A1 -F "\"^/receiver/${number}/\"" /run/piaware-app/lighttpd-receivers.conf \
+        | sed -n 's/.*"host" => "\([^"]*\)", "port" => \([0-9]*\).*/\1:\2/p')"
     check "the pages of receiver ${number} answer" \
         '[[ "$(in_app curl -s -o /dev/null -m 8 -w "%{http_code}" "http://${target}/")" =~ ^(200|30[1278])$ ]]'
 done
