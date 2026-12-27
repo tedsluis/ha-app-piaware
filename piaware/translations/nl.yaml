@@ -57,7 +57,11 @@ configuration:
     description: >-
       Andere ontvangers waarvan de toestellen op de kaart van alle ontvangers komen: host, port (de
       Beast-poort, 30005 als je hem weglaat) en eventueel mlat_port (de poort met de MLAT-resultaten).
-      Alleen voor de kaart; er gaat niets van naar FlightAware.
+      Alleen voor de kaart; er gaat niets van naar FlightAware. Met web_port (de poort van de eigen
+      webpagina's van die ontvanger) krijgen zijn eigen kaart en grafieken tabbladen in deze app, met
+      name als opschrift; web_path is het pad van zijn kaart als dat niet "/" is. Voeg alleen
+      ontvangers toe die je zelf beheert: hun pagina's draaien binnen Home Assistant, met jouw rechten
+      als beheerder.
 network:
   8081/tcp: De kaarten en JSON zonder inloggen bij Home Assistant
   30005/tcp: Beast-uitvoer van de decoder

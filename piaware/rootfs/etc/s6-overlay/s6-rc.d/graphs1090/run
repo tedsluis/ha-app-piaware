@@ -8,6 +8,7 @@
 source /usr/local/lib/piaware-app/common.sh
 
 bashio::log.level "$(option log_level info)"
+restart_pause graphs1090
 bashio::log.info "Starting graphs1090"
 
 # rrdtool looks for fonts through fontconfig, which wants a cache it can write

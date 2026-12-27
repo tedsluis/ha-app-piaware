@@ -44,7 +44,7 @@ step() {
 
 # in_image <command>: run a shell command in a throw-away container
 in_image() {
-    "${ENGINE}" run --rm --platform "linux/${ARCH}" --entrypoint /bin/bash "${IMAGE}" -c "$1" 2>&1
+    "${ENGINE}" run --rm --network none --platform "linux/${ARCH}" --entrypoint /bin/bash "${IMAGE}" -c "$1" 2>&1
 }
 
 app_log() {
@@ -110,6 +110,36 @@ start_app() {
         -e SUPERVISOR_TOKEN=test-token \
         --cap-drop AUDIT_WRITE --cap-drop MKNOD --cap-drop NET_RAW --cap-drop SETFCAP \
         --tmpfs /tmp -v "${DATA}:/data:z" "${EXTRA_RUN_ARGS[@]}" "${IMAGE}" >/dev/null
+    no_route_out
+}
+
+# no_route_out: the app container must not have a way to the internet, so that
+# piaware can never log in to FlightAware from a test. A default route (IPv4 or
+# IPv6) on anything but the loopback interface fails the test.
+no_route_out() {
+    local routes
+    routes="$("${ENGINE}" exec "${APP}" cat /proc/net/route /proc/net/ipv6_route 2>/dev/null || true)"
+    if awk '($2 == "00000000" && $8 == "00000000" && $1 != "lo") \
+            || ($1 == "00000000000000000000000000000000" && $2 == "00" && $NF != "lo") { found = 1 }
+            END { exit !found }' <<<"${routes}"; then
+        "${ENGINE}" rm -f "${APP}" >/dev/null 2>&1 || true
+        fail "the app container has a default route: a test must never be able to reach FlightAware"
+    fi
+}
+
+# stop_app: stop the app the way the Supervisor does (the timeout of config.yaml)
+# and require that it takes at most half of that time
+readonly STOP_TIMEOUT=30
+stop_app() {
+    local start="${SECONDS}" took
+    "${ENGINE}" stop -t "${STOP_TIMEOUT}" "${APP}" >/dev/null
+    took=$((SECONDS - start))
+    [[ "${took}" -le $((STOP_TIMEOUT / 2)) ]] || fail "stopping the app took ${took} seconds"
+}
+
+# log_count <text>: how many log lines contain the text
+log_count() {
+    app_log | grep -cF -- "$1" || true
 }
 
 # http_code <from-ip> <url> [curl options]: status code seen by a client on the network

@@ -192,6 +192,8 @@ RUN \
         socat \
     # piaware looks for init scripts to restart the decoder; there must be none
     && rm -f /etc/init.d/dump1090* /etc/init.d/piaware* /etc/init.d/skyaware978* \
+    # A bitstream for the bladeRF, a radio this app does not support
+    && rm -rf /usr/share/dump1090-fa/bladerf \
     # SkyAware asks for /status.json with an absolute path, which breaks behind ingress
     && [ "$(grep -c "ajax('/status.json'" /usr/share/skyaware/html/script.js)" = "2" ] \
     && sed -i "s|ajax('/status.json'|ajax('status.json'|" /usr/share/skyaware/html/script.js \
@@ -226,6 +228,19 @@ RUN \
         | tar -xz --strip-components=1 -C /tmp/tar1090-db \
     && [ -s /tmp/tar1090-db/db/ranges.js ] \
     && cp -R /tmp/tar1090-db/db "/usr/local/share/tar1090/html/db-${TAR1090_DB_COMMIT:0:8}" \
+    # Where the database comes from, kept with the database itself
+    && printf '%s\n' \
+        "Aircraft database for tar1090" \
+        "Source: https://github.com/wiedehopf/tar1090-db commit ${TAR1090_DB_COMMIT}" \
+        "That repository states no licence. According to its maintainer the database is" \
+        "mostly based on the Mictronics aircraft database:" \
+        "  https://www.mictronics.de/aircraft-database/" \
+        "  https://github.com/Mictronics/aircraft-database" \
+        "which is made available under the Open Data Commons Attribution License 1.0:" \
+        "  https://opendatacommons.org/licenses/by/1-0/" \
+        "Its build script also takes data from ADS-B Exchange, a list of type names" \
+        "(chrisglobe) and OurAirports. The files are used as published, unchanged." \
+        > "/usr/local/share/tar1090/html/db-${TAR1090_DB_COMMIT:0:8}/SOURCE-AND-LICENCE.txt" \
     && [ "$(grep -c 'let databaseFolder = "db2";' /usr/local/share/tar1090/html/index.html)" = "1" ] \
     && sed -i "s|let databaseFolder = \"db2\";|let databaseFolder = \"db-${TAR1090_DB_COMMIT:0:8}\";|" \
         /usr/local/share/tar1090/html/index.html \
@@ -292,6 +307,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=2 \
 
 LABEL \
     org.opencontainers.image.title="Home Assistant App: PiAware" \
-    org.opencontainers.image.description="ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware and tar1090 maps and graphs1090." \
+    org.opencontainers.image.description="Unofficial app: an ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware and tar1090 maps and graphs1090." \
     org.opencontainers.image.source="https://github.com/tedsluis/ha-app-piaware" \
-    org.opencontainers.image.licenses="MIT"
+    org.opencontainers.image.licenses="MIT AND GPL-2.0-or-later AND GPL-3.0-or-later AND BSD-2-Clause AND BSD-3-Clause"

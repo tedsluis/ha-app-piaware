@@ -82,9 +82,28 @@ case_file bad pages-name-newline '{"extra_sources":[{"host":"h","name":"a\nb"}]}
 case_file bad pages-name-object '{"extra_sources":[{"host":"h","name":{"a":1}}]}' "entry 1: 'name' must be text"
 case_file bad two-problems '{"gain":"loud","ppm":500}' "'ppm'"
 
+# Addresses the web server or a relay cannot use, and the app itself
+case_file bad external-self '{"receiver_type":"external","external_host":"localhost"}' "is this app itself"
+case_file bad external-self-any '{"receiver_type":"external","external_host":"0.0.0.0"}' "is this app itself"
+case_file bad external-octet '{"receiver_type":"external","external_host":"192.168.1.256"}' "'external_host'"
+case_file bad external-option '{"receiver_type":"external","external_host":"--help"}' "'external_host'"
+case_file bad extra-octet '{"extra_sources":[{"host":"192.168.1.256","web_port":8080}]}' "'host' is not a host name or address"
+case_file bad extra-octets-long '{"extra_sources":[{"host":"192.168.1.500"}]}' "'host' is not a host name or address"
+case_file bad extra-number '{"extra_sources":[{"host":"2130706433"}]}' "'host' is not a host name or address"
+case_file bad extra-short-ipv6 '{"extra_sources":[{"host":"1:2:3"}]}' "'host' is not a host name or address"
+case_file bad extra-ipv6-zone '{"extra_sources":[{"host":"fe80::1%eth0"}]}' "'host' is not a host name or address"
+case_file bad extra-ipv6-long-group '{"extra_sources":[{"host":"2001:db8::12345"}]}' "'host' is not a host name or address"
+case_file bad extra-option '{"extra_sources":[{"host":"--help","web_port":8080}]}' "'host' is not a host name or address"
+case_file bad extra-self-any '{"extra_sources":[{"host":"0.0.0.0"}]}' "is this app itself"
+case_file bad extra-self-any6 '{"extra_sources":[{"host":"::"}]}' "is this app itself"
+case_file bad extra-self-dot '{"extra_sources":[{"host":"localhost."}]}' "is this app itself"
+case_file ok extra-ipv6-full '{"extra_sources":[{"host":"2001:db8:0:0:0:0:0:1"}]}'
+case_file ok extra-ipv6-short '{"extra_sources":[{"host":"fd00::1","web_port":8080}]}'
+case_file ok extra-twice '{"extra_sources":[{"host":"192.0.2.9"},{"host":"192.0.2.9","name":"again"}]}'
+
 step "validate ${count} option files"
 # shellcheck disable=SC2016  # the script below must expand inside the container
-result="$("${ENGINE}" run --rm --platform "linux/${ARCH}" -v "${CASES}:/cases:ro,z" \
+result="$("${ENGINE}" run --rm --network none --platform "linux/${ARCH}" -v "${CASES}:/cases:ro,z" \
     --entrypoint /bin/bash "${IMAGE}" -c '
     failed=0
     for file in /cases/*.json; do

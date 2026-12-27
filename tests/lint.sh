@@ -42,6 +42,36 @@ run actionlint "${ENGINE}" run --rm -v "${PWD}:/work:ro,z" -w /work \
 
 run fixtures tests/fixtures.sh
 
+# Every translation names the same options and ports, and describes every
+# field of extra_sources, with the warning that belongs to web_port
+# shellcheck disable=SC2329  # called through run
+translations() {
+    local file keys reference="" field block ok=0
+    for file in piaware/translations/*.yaml; do
+        keys="$(grep -E '^(  |    )?[A-Za-z0-9_/]+:( .*)?$' "${file}" | sed 's/:.*//' | grep -v -E '^ +(name|description)$')"
+        if [[ -z "${reference}" ]]; then
+            reference="${keys}"
+        elif [[ "${keys}" != "${reference}" ]]; then
+            echo "    ${file} does not have the same keys as the first translation"
+            ok=1
+        fi
+        for field in host port mlat_port name web_port web_path; do
+            block="$(sed -n '/^  extra_sources:/,/^[a-z]/p' "${file}")"
+            if ! grep -qw "${field}" <<<"${block}"; then
+                echo "    ${file}: extra_sources does not describe '${field}'"
+                ok=1
+            fi
+        done
+    done
+    if ! grep -q "you manage yourself" piaware/translations/en.yaml \
+        || ! grep -q "die je zelf beheert" piaware/translations/nl.yaml; then
+        echo "    a translation lacks the warning about the pages of other receivers"
+        ok=1
+    fi
+    return "${ok}"
+}
+run translations translations
+
 if [[ -z "${LINT_SKIP_APP_LINTER:-}" ]]; then
     image="localhost/action-addon-linter:${APP_LINTER_COMMIT:0:12}"
     if ! "${ENGINE}" image exists "${image}" 2>/dev/null; then

@@ -109,6 +109,43 @@ log="$(app_log)"
 [[ "${log}" == *"reported location: (hidden)"* ]] || fail "reported location not masked"
 [[ "${log}" != *"192.0.2.7"* && "${log}" != *"123456789"* ]] || fail "the MLAT address or key is in the log"
 no_secrets_in_log
+
+step "a login that FlightAware refuses is not repeated every few seconds, and a stop does not wait"
+# piaware exits with 4 when the login is refused
+cat > "${WORK}/piaware-refused" <<'STUB'
+#!/bin/bash
+echo "the stub starts"
+exit 4
+STUB
+chmod 755 "${WORK}/piaware-refused"
+EXTRA_RUN_ARGS=(-v "${WORK}/piaware-refused:/usr/bin/piaware:ro,z")
+start_app
+wait_for_log "FlightAware refused the login of piaware" 90
+sleep 45
+[[ "$(log_count "the stub starts")" == "1" ]] || fail "piaware was started $(log_count "the stub starts") times after a refused login"
+app_running || fail "the app stopped after a refused login"
+[[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/health")" == "200" ]] || fail "/health is not 200 after a refused login"
+stop_app
+EXTRA_RUN_ARGS=()
+
+step "after another failure piaware is restarted after half a minute"
+cat > "${WORK}/piaware-fails" <<'STUB'
+#!/bin/bash
+echo "the stub starts"
+exit 1
+STUB
+chmod 755 "${WORK}/piaware-fails"
+EXTRA_RUN_ARGS=(-v "${WORK}/piaware-fails:/usr/bin/piaware:ro,z")
+start_app
+wait_for_log "piaware exited with code 1, restarting in 30 seconds" 90
+sleep 15
+[[ "$(log_count "the stub starts")" == "1" ]] || fail "piaware was restarted within 15 seconds"
+for _ in $(seq 1 40); do
+    [[ "$(log_count "the stub starts")" -ge 2 ]] && break
+    sleep 1
+done
+[[ "$(log_count "the stub starts")" -ge 2 ]] || fail "piaware was not restarted"
+stop_app
 EXTRA_RUN_ARGS=()
 
 echo "service tests passed (${ARCH})"

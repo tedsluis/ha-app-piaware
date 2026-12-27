@@ -11,6 +11,7 @@
 source /usr/local/lib/piaware-app/common.sh
 
 bashio::log.level "$(option log_level info)"
+restart_pause map-decoder
 
 args=(--quiet --fix --max-range 360
     --device-type none

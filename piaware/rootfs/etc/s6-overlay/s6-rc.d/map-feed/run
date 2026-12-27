@@ -25,17 +25,23 @@ stop_relays() {
 }
 trap stop_relays TERM INT HUP
 
-# relay <number> <name> <socat source> <seconds between attempts>
+# relay <number> <name> <socat source> <seconds between attempts> [silence limit]
 # A source that is away is reported at once and then every twentieth attempt.
+# The silence limit is only for a decoder: a port with MLAT results can be
+# silent for a long time.
 relay() {
-    local number="$1" name="$2" source="$3" delay="$4"
+    local number="$1" name="$2" source="$3" delay="$4" silence="${5:-0}"
     # Opened by this root shell, so it must not be in a directory others can write to
     local error_file="/run/piaware-app/map-feed.${number}.err"
-    local attempts=0 started reason
+    local attempts=0 started reason limit=()
+    # socat takes "-T 0" as "stop at once", so the option is left out for "no limit"
+    if (( silence > 0 )); then
+        limit=(-T "${silence}")
+    fi
     while true; do
         started="$(date +%s)"
-        if s6-setuidgid nobody socat -u \
-            "${source},connect-timeout=10,keepalive,keepidle=30,keepintvl=10,keepcnt=3" \
+        if s6-setuidgid nobody socat -u "${limit[@]}" \
+            "${source},${BEAST_SOURCE_OPTIONS}" \
             "TCP:127.0.0.1:${MAP_BEAST_PORT}" 2>"${error_file}"; then
             reason="connection closed"
         else
@@ -63,12 +69,25 @@ start_relay() {
 wait_for_port "${MAP_BEAST_PORT}" 15
 wait_for_port 30005 15
 
-start_relay "this receiver" "TCP:127.0.0.1:30005" 5
+receiver_type="$(option receiver_type rtlsdr)"
+external_host="$(option external_host)"
+external_port="$(option external_port 30005)"
 
+start_relay "this receiver" "TCP:127.0.0.1:30005" 5 "${BEAST_SILENCE_LIMIT}"
+
+added=" "
 while read -r host port mlat_port; do
     [[ -n "${host}" ]] || continue
-    bashio::log.info "Map: adding the aircraft of ${host}:${port}"
-    start_relay "${host}:${port}" "$(socat_source "${host}" "${port}")" 30
+    if [[ "${receiver_type}" == "external" && "${host,,}" == "${external_host,,}" && "${port}" == "${external_port}" ]]; then
+        # Its aircraft already arrive through the decoder of this app
+        bashio::log.info "Map: ${host}:${port} is the receiver of this app; it is not added a second time"
+    elif [[ "${added}" == *" ${host,,}:${port} "* ]]; then
+        bashio::log.info "Map: ${host}:${port} is in the list more than once; it is added once"
+    else
+        added+="${host,,}:${port} "
+        bashio::log.info "Map: adding the aircraft of ${host}:${port}"
+        start_relay "${host}:${port}" "$(socat_source "${host}" "${port}")" 30 "${BEAST_SILENCE_LIMIT}"
+    fi
     if [[ "${mlat_port}" != "-" ]]; then
         bashio::log.info "Map: adding the MLAT results of ${host}:${mlat_port}"
         start_relay "${host}:${mlat_port}" "$(socat_source "${host}" "${mlat_port}")" 30

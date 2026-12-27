@@ -8,6 +8,7 @@
 source /usr/local/lib/piaware-app/common.sh
 
 bashio::log.level "$(option log_level info)"
+restart_pause piaware
 bashio::log.info "Starting piaware"
 
 cd /

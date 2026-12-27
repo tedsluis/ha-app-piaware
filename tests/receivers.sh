@@ -43,6 +43,7 @@ start_web_receiver "${WEB}" "${WEB_IP}" 8000 roof.test
 step "start with five extra sources"
 # 1 an address, a name with HTML in it   2 no web_port   3 a host name and a path
 # 4 nobody at that address               5 a host name that does not exist
+# 6 the receiver of the app itself       7 the same as 1 and 2
 cat > "${DATA}/options.json" <<JSON
 {"receiver_type": "external", "external_host": "${OWN_IP}",
  "extra_sources": [
@@ -50,10 +51,13 @@ cat > "${DATA}/options.json" <<JSON
   {"host": "${WEB_IP}", "name": "No pages"},
   {"host": "roof.test", "web_port": 8000, "web_path": "/skyaware/"},
   {"host": "${GONE_IP}", "name": "Gone", "web_port": 8000},
-  {"host": "nowhere.invalid", "web_port": 8000}]}
+  {"host": "nowhere.invalid", "web_port": 8000},
+  {"host": "${OWN_IP}", "name": "Own"}, {"host": "${WEB_IP}", "name": "Twice"}]}
 JSON
 start_app
 wait_for_log "Starting the web server" 120
+wait_for_log "Map: ${OWN_IP}:30005 is the receiver of this app; it is not added a second time" 30
+wait_for_log "Map: ${WEB_IP}:30005 is in the list more than once; it is added once" 5
 wait_for_log "Receiver pages: ${WEB_IP}:8000 is shown under receiver/1/" 5
 wait_for_log "Receiver pages: roof.test:8000 is shown under receiver/3/" 5
 wait_for_log "Receiver pages: the address of nowhere.invalid is not found" 5
@@ -91,12 +95,34 @@ grep -q '^GET /graphs1090/ ' "${WORK}/web-${WEB}/requests.log" \
     || fail "the other receiver did not get the path without the prefix"
 ! grep -q 'receiver/' "${WORK}/web-${WEB}/requests.log" || fail "the prefix reached the other receiver"
 
-step "the login of the visitor does not go to the other receiver"
+step "the login of the visitor and what Home Assistant adds do not go to the other receiver"
+# Every header carries the marker; none of the values may arrive. The names
+# are those the Supervisor, Core and a browser add to an ingress request.
+leak_headers=()
+for header in "Cookie: ingress_session=${SECRET}" "Authorization: Bearer ${SECRET}" \
+    "Proxy-Authorization: Basic ${SECRET}" "X-Remote-User-Id: ${SECRET}" "X-Remote-User-Name: ${SECRET}" \
+    "X-Remote-User-Display-Name: ${SECRET}" "X-Remote-User-Groups: ${SECRET}" \
+    "X-Ingress-Path: /api/hassio_ingress/${SECRET}" "X-Forwarded-Prefix: /api/hassio_ingress/${SECRET}" \
+    "X-Forwarded-Host: ${SECRET}.example" "X-Forwarded-For: 203.0.113.7" "X-Forwarded-Proto: https" \
+    "X-Hass-Source: core.ingress" "Referer: https://${SECRET}.example/api/hassio_ingress/x/" \
+    "Origin: https://${SECRET}.example" "Host: ${SECRET}.example:8123"; do
+    leak_headers+=(-H "${header}")
+done
 body="$("${ENGINE}" run --rm --platform "linux/${ARCH}" --network "${NETWORK}:ip=${INGRESS_IP}" \
-    --entrypoint curl "${IMAGE}" -s -m 10 -H "Cookie: ingress_session=${SECRET}" \
-    -H "Authorization: Bearer ${SECRET}" "${INGRESS}/receiver/1/headers")"
+    --entrypoint curl "${IMAGE}" -s -m 10 "${leak_headers[@]}" "${INGRESS}/receiver/1/headers")"
 [[ "${body}" == *"Host:"* ]] || fail "/receiver/1/headers gives '${body}'"
-! grep -qi -E "${SECRET}|^cookie:|^authorization:" <<<"${body}" || fail "the other receiver saw: ${body}"
+! grep -qi -E "${SECRET}|203\.0\.113\.7|core\.ingress|^cookie:|^authorization:" <<<"${body}" \
+    || fail "the other receiver saw: ${body}"
+# Only these header names may arrive: those of the client itself and the three
+# the web server of the app adds (they name the Supervisor and the app)
+names="$(awk -F: 'NF > 1 { print tolower($1) }' <<<"${body}" | sort -u | tr '\n' ' ')"
+for name in ${names}; do
+    case "${name}" in
+        host | user-agent | accept | connection | x-forwarded-for | x-host | x-forwarded-host | x-forwarded-proto) ;;
+        *) fail "header '${name}' reached the other receiver: ${body}" ;;
+    esac
+done
+grep -qi "^x-forwarded-for: ${INGRESS_IP}\$" <<<"${body//$'\r'/}" || fail "X-Forwarded-For is not the ingress proxy: ${body}"
 ! grep -qi -E "${SECRET}|^cookie:|^authorization:" "${WORK}/web-${WEB}/requests.log" \
     || fail "a cookie or Authorization header reached the other receiver"
 

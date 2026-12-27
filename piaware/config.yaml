@@ -1,11 +1,11 @@
 ---
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: PiAware
-version: "0.10.0"
+version: "0.10.1"
 slug: piaware
 description: >-
-  ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware and
-  tar1090 maps
+  Unofficial app: an ADS-B receiver (dump1090-fa) that feeds FlightAware, with
+  the SkyAware and tar1090 maps
 url: "https://github.com/tedsluis/ha-app-piaware/tree/main/piaware"
 image: "ghcr.io/tedsluis/app-piaware"
 arch:
@@ -16,6 +16,8 @@ stage: experimental
 usb: true
 udev: true
 tmpfs: true
+# Seconds the Supervisor waits at a stop; the graphs are written to /data then
+timeout: 30
 homeassistant_api: true
 ingress: true
 ingress_port: 8080

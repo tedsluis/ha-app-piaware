@@ -1,0 +1,6 @@
+---
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/tedsluis/ha-app-piaware/security/advisories/new
+    about: Report a security problem privately, not in an issue.

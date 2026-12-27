@@ -1,12 +1,20 @@
 #!/command/with-contenv bashio
 # shellcheck shell=bash
 # ==============================================================================
-# piaware is restarted when it exits; wait a little so a failing start does not
-# flood the log or FlightAware.
+# piaware is restarted when it exits, after a pause which the run script takes,
+# so a failing start does not flood the log or FlightAware.
 # Arguments from s6: the exit code (256 when killed by a signal) and the signal.
+#
+# piaware exits with 4 when FlightAware refuses the login and with 6 when it
+# cannot start. FlightAware's own service file does not restart piaware then;
+# here it is tried again, but only twice an hour.
 # ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
 readonly EXIT_CODE="${1}"
 readonly SIGNAL="${2:-0}"
+readonly RETRY_SECONDS=30
+readonly REFUSED_RETRY_SECONDS=1800
 
 if [[ "${EXIT_CODE}" -eq 0 ]]; then
     exit 0
@@ -15,8 +23,15 @@ if [[ "${EXIT_CODE}" -eq 256 ]]; then
     if [[ "${SIGNAL}" -eq 1 || "${SIGNAL}" -eq 2 || "${SIGNAL}" -eq 15 ]]; then
         exit 0
     fi
-    bashio::log.warning "piaware was killed by signal ${SIGNAL}, restarting in 10 seconds"
+    bashio::log.warning "piaware was killed by signal ${SIGNAL}, restarting in ${RETRY_SECONDS} seconds"
+    restart_after piaware "${RETRY_SECONDS}"
+elif [[ "${EXIT_CODE}" -eq 4 ]]; then
+    bashio::log.error "FlightAware refused the login of piaware (exit code 4). Nothing is fed. Check the feeder ID in the options and on the FlightAware website; the next attempt is in $((REFUSED_RETRY_SECONDS / 60)) minutes, or restart the app."
+    restart_after piaware "${REFUSED_RETRY_SECONDS}"
+elif [[ "${EXIT_CODE}" -eq 6 ]]; then
+    bashio::log.error "piaware could not start (exit code 6). Nothing is fed. The next attempt is in $((REFUSED_RETRY_SECONDS / 60)) minutes, or restart the app."
+    restart_after piaware "${REFUSED_RETRY_SECONDS}"
 else
-    bashio::log.warning "piaware exited with code ${EXIT_CODE}, restarting in 10 seconds"
+    bashio::log.warning "piaware exited with code ${EXIT_CODE}, restarting in ${RETRY_SECONDS} seconds"
+    restart_after piaware "${RETRY_SECONDS}"
 fi
-sleep 10
