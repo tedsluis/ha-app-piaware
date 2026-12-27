@@ -14,13 +14,22 @@ set -euo pipefail
 IMAGE="$1"
 ARCH="$2"
 ENGINE="${CONTAINER_ENGINE:-podman}"
+errors="$(mktemp)"
+trap 'rm -f "${errors}"' EXIT
+
+# Fetch the image for this architecture first, so that the progress of a pull
+# is not taken for output. An image that was built here has nothing to fetch.
+if [[ "${IMAGE}" != localhost/* ]]; then
+    "${ENGINE}" pull -q --platform "linux/${ARCH}" "${IMAGE}" >/dev/null
+fi
 
 # apt-get -s only simulates; nothing is installed
-if ! out="$("${ENGINE}" run --rm --platform "linux/${ARCH}" --entrypoint /bin/bash "${IMAGE}" -c '
-    apt-get update -qq 2>&1 | grep -E "^(E|W|Err):" && exit 2
-    apt-get -s -o Debug::NoLocking=true upgrade | sed -n "s/^Inst //p"' 2>&1)"; then
+if ! out="$("${ENGINE}" run --rm --pull never --platform "linux/${ARCH}" --entrypoint /bin/bash "${IMAGE}" -c '
+    apt-get update -qq 2>&1 | grep -E "^(E|W|Err):" >&2 && exit 2
+    apt-get -s -o Debug::NoLocking=true upgrade | sed -n "s/^Inst //p"' 2>"${errors}")"; then
     echo "updates: the package sources could not be read" >&2
     echo "${out}" >&2
+    cat "${errors}" >&2
     exit 2
 fi
 
