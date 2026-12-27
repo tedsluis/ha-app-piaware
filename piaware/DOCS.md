@@ -5,6 +5,9 @@ data to FlightAware (piaware 11.1) and shows the aircraft on a map in the
 sidebar: tar1090, which can also show other receivers on your network, and
 SkyAware. Graphs (graphs1090) show how the receiver performs over time.
 
+This is an unofficial app. FlightAware, PiAware and SkyAware are trademarks of
+FlightAware, LLC; this app is not made, endorsed or supported by FlightAware.
+
 **Status: experimental.** Tested on a Home Assistant Yellow (aarch64) with one
 RTL-SDR stick. The amd64 image passes the same automated tests, but has not
 been used with a stick.
@@ -149,6 +152,17 @@ is the default of the FlightAware packages and of the PiAware SD card image.
 5. Restart the app. The log shows `Relaying Beast data from <host>:30005`, and
    the map fills within a minute.
 
+The source must be one receiver of your own, with its own Beast output. Do not
+use a source that already combines several receivers (a readsb or ultrafeeder
+that collects other inputs, or a feed of someone else): everything that arrives
+here is sent to FlightAware under your feeder, which its terms do not allow for
+data of others, and MLAT becomes unstable (the log then shows
+`Out-of-order timestamps`).
+
+When the other machine disappears without closing the connection, for example
+after a power cut, the app notices within about a minute, the log shows
+`No Beast data from <host>:30005`, and it reconnects every 30 seconds.
+
 MLAT keeps working: the timestamps are made by the decoder next to the stick
 and travel with the data. The data is not encrypted, so keep both machines on
 your own network. The app reads from one source: a stick in this machine is
@@ -234,11 +248,13 @@ cost this machine nothing.
 - **Only add receivers you manage yourself.** A page behind Home Assistant
   ingress counts for the browser as a part of Home Assistant. The scripts of
   the other receiver, fetched over your network without encryption, therefore
-  run with the same rights in the browser as the pages of this app, and a
-  receiver that was taken over could act as the logged-in user. Shielding the
-  pages from Home Assistant is not possible: tar1090 stops working when it is
-  tried. The app does not send your login (cookie, token) to the other
-  receiver.
+  run with the same rights in the browser as the pages of this app. A
+  receiver that was taken over, or anyone who can change the traffic between
+  Home Assistant and that receiver, could act as the logged-in user, that is:
+  as an administrator of your Home Assistant. The pages are not shielded from
+  Home Assistant: a browser sandbox was tried and stops tar1090 from working.
+  The app does not send your login (cookie, token), your user name or the
+  address of your Home Assistant to the other receiver.
 - When the other receiver is off, its tab shows an error of the web server
   and the graphs tab is not there; the rest of the app does not notice. A host
   name is looked up when the app starts; when it is not found, the log says so
@@ -328,6 +344,12 @@ red, or the log repeats `Connection to adept server at ... failed`. piaware
 needs outgoing TCP port 1200 to `piaware.flightaware.com`, and DNS for that
 name. Check a firewall and a DNS filter such as Pi-hole or AdGuard.
 
+**FlightAware refuses the login.** The log shows
+`FlightAware refused the login of piaware`. The feeder ID is not accepted:
+check the option `feeder_id`, and on the FlightAware website whether the
+feeder still exists. The app tries again every 30 minutes and at every start;
+the maps keep working meanwhile.
+
 **The map has no background.** The map tiles come from the internet
 (OpenStreetMap and others), straight to your browser. A DNS filter or browser
 extension that blocks them leaves an empty map with aircraft on it.
@@ -394,7 +416,7 @@ software of others, unchanged except where noted:
 
 | Software | Licence | Source |
 |---|---|---|
-| piaware 11.1 | BSD-3-Clause | <https://github.com/flightaware/piaware> |
+| piaware 11.1 (with faup978 of dump978, not used) | BSD-2-Clause | <https://github.com/flightaware/piaware> |
 | dump1090-fa 11.1 with SkyAware | GPL-2.0-or-later, parts BSD-3-Clause | <https://github.com/flightaware/dump1090> |
 | mlat-client 0.2.13 (in piaware) | GPL-3.0-or-later | <https://github.com/mutability/mlat-client> |
 | tcllauncher 1.10 (in piaware) | BSD-3-Clause | <https://github.com/flightaware/tcllauncher> |
@@ -407,19 +429,21 @@ software of others, unchanged except where noted:
 | lighttpd | BSD-3-Clause | Debian package `lighttpd` |
 | procps | GPL-2.0-or-later, LGPL-2.1-or-later | Debian package `procps` |
 | socat | GPL-2.0 | Debian package `socat` |
-| Base image with s6-overlay and bashio | Apache-2.0, ISC | <https://github.com/home-assistant/docker-base> |
+| Base image with s6-overlay, bashio and tempio | Apache-2.0, ISC, MIT | <https://github.com/home-assistant/docker-base> |
 | Debian 13 (trixie) | various | <https://www.debian.org> |
 
 The licence texts are in the image under `/usr/share/doc/<package>/copyright`;
 those of tar1090 and graphs1090 are `/usr/local/share/tar1090/LICENSE` and
-`/usr/local/share/graphs1090/LICENSE`.
+`/usr/local/share/graphs1090/LICENSE`. The folder of the aircraft database
+holds `SOURCE-AND-LICENCE.txt` with its sources.
 
 On aarch64 the FlightAware packages come from FlightAware's own package
 repository; on amd64 they are built from the same source tags by
 `piaware_builder`. The build makes two changes to SkyAware: `status.json` is
 requested with a relative address, and the page sends a referrer to the map
-tile servers. tar1090 gets that same referrer setting and is otherwise
-unchanged. All of this is in the `Dockerfile` in this repository, which is the
+tile servers. tar1090 gets that same referrer setting and the folder name of
+the aircraft database, and is otherwise unchanged. A bitstream for the bladeRF
+radio that comes with dump1090-fa is removed. All of this is in the `Dockerfile` in this repository, which is the
 complete recipe for the image.
 
 MLAT positions come from FlightAware under its
@@ -429,5 +453,19 @@ public, for example through the Beast or JSON ports of this app. The same
 holds for the MLAT results of an extra source, under the terms of the network
 that computed them.
 
-FlightAware, PiAware and SkyAware are names of FlightAware; this app is not
-made or supported by FlightAware. Feeding is subject to FlightAware's terms.
+FlightAware, PiAware and SkyAware are trademarks of FlightAware, LLC; this app
+is not made, endorsed or supported by FlightAware. Feeding is subject to
+FlightAware's terms.
+
+## Support
+
+This app is maintained by one person, in spare time, and is tried on one Home
+Assistant Yellow. "Experimental" means: a new version can change behaviour,
+and the changelog says so when it does.
+
+- Questions and bugs: <https://github.com/tedsluis/ha-app-piaware/issues>.
+  Mention the version of the app, the machine (aarch64 or amd64), the receiver
+  type and the relevant part of the log. The log hides the feeder ID and the
+  position, but does show your FlightAware user name; read it before you post.
+- A security problem: report it privately, see
+  <https://github.com/tedsluis/ha-app-piaware/security/policy>.

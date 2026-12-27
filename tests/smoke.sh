@@ -43,6 +43,12 @@ step "no init scripts that piaware could call"
 out="$(in_image 'ls /etc/init.d/ | grep -E "^(dump1090|skyaware978|piaware)" || true')"
 [[ -z "${out}" ]] || fail "found init scripts: ${out}"
 
+step "the aircraft database states its sources; no bitstream of another radio"
+out="$(in_image "cat /usr/local/share/tar1090/html/db-*/SOURCE-AND-LICENCE.txt; ls -d /usr/share/dump1090-fa/bladerf 2>&1 || true")"
+[[ "${out}" == *"tar1090-db commit "* && "${out}" == *"Open Data Commons Attribution License"* ]] \
+    || fail "the aircraft database has no file with its sources: ${out}"
+[[ "${out}" == *"No such file"* ]] || fail "the bladeRF bitstream is still in the image"
+
 step "the log filter hides feeder IDs and positions"
 out="$(in_image "printf '%s\n' 'my feeder ID is ${TEST_FEEDER_ID}' \
     'logged in to FlightAware as user guest' \
@@ -153,6 +159,16 @@ out="$(in_image "/usr/local/lib/piaware-app/status.cgi")"
 [[ "${out}" == *"404 Not Found"* ]] || fail "status.cgi without a status file: ${out}"
 body="$(http_body "${INGRESS_IP}" "http://${APP_IP}:8080/status.json")"
 jq -e '.piaware and .radio' <<<"${body}" >/dev/null || fail "status.json via ingress: ${body}"
+# The same through the web server: a status file with the ID of an unclaimed
+# feeder, fetched at once on both paths of port 8081 (piaware rewrites the file)
+out="$(app_exec bash -c "
+    echo '{\"unclaimed_feeder_id\": \"${OTHER_FEEDER_ID}\", \"piaware\": {\"status\": \"green\"}}' > /tmp/piaware/status.json
+    curl -s -m 5 http://127.0.0.1:8081/status.json; echo; curl -s -m 5 http://127.0.0.1:8081/skyaware/status.json; echo
+    echo \"file: \$(cat /tmp/piaware/status.json)\"")"
+[[ "${out}" == *"file: "*"${OTHER_FEEDER_ID}"* ]] || fail "the status file was rewritten during the check: ${out}"
+[[ "$(grep -c '"piaware"' <<<"${out%%file: *}")" == "2" ]] || fail "status.json on 8081: ${out}"
+[[ "${out%%file: *}" != *"unclaimed_feeder_id"* && "${out%%file: *}" != *"${OTHER_FEEDER_ID}"* ]] \
+    || fail "port 8081 gives the ID of an unclaimed feeder"
 
 step "ingress port 8080 only for the ingress proxy"
 [[ "$(http_code "${INGRESS_IP}" "http://${APP_IP}:8080/")" == "200" ]] || fail "ingress address is refused"
@@ -185,7 +201,7 @@ sleep 12
 app_running || fail "the container stopped after one crash"
 
 step "stop"
-"${ENGINE}" stop -t 20 "${APP}" >/dev/null
+stop_app
 code="$("${ENGINE}" inspect -f '{{.State.ExitCode}}' "${APP}")"
 [[ "${code}" == "0" ]] || fail "exit code ${code} after stop"
 

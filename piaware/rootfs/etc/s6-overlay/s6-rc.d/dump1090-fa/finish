@@ -4,6 +4,8 @@
 # Stop the container when the decoder keeps failing; a single crash is restarted.
 # Arguments from s6: the exit code (256 when killed by a signal) and the signal.
 # ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
 readonly EXIT_CODE="${1}"
 readonly SIGNAL="${2:-0}"
 readonly COUNT_FILE=/run/dump1090-fa.failures
@@ -42,4 +44,4 @@ if [[ "${EXIT_CODE}" -eq 64 || "${failures}" -ge "${MAX_FAILURES}" ]]; then
 fi
 
 bashio::log.warning "dump1090-fa ${reason} (failure ${failures} of ${MAX_FAILURES}), restarting in 5 seconds"
-sleep 5
+restart_after dump1090-fa 5

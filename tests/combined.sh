@@ -83,8 +83,8 @@ step "every new service runs as the intended user"
     || fail "map decoder: $(process_user '/usr/bin/dump1090-fa .*--net-bi-port 31004')"
 [[ "$(process_user '/bin/bash /usr/local/share/tar1090/tar1090.sh')" == "tar1090" ]] \
     || fail "tar1090: $(process_user '/bin/bash /usr/local/share/tar1090/tar1090.sh')"
-[[ "$(process_user '(/usr/bin/)?socat -u TCP:127.0.0.1:30005')" == "nobody" ]] \
-    || fail "relay: $(process_user '(/usr/bin/)?socat -u TCP:127.0.0.1:30005')"
+[[ "$(process_user '(/usr/bin/)?socat -u -T 150 TCP:127.0.0.1:30005,connect-timeout=10,keepalive')" == "nobody" ]] \
+    || fail "relay: $(process_user '(/usr/bin/)?socat -u -T 150 TCP:127.0.0.1:30005,connect-timeout=10,keepalive')"
 
 step "the pages: start page, tar1090 and SkyAware"
 body="$(http_body "${CLIENT_IP}" "${BASE}/")"
@@ -151,6 +151,19 @@ app_running || fail "the container stopped when the extra source went away"
 start_other
 wait_for_aircraft "${BASE}/combined/data/aircraft.json" "40621d 4840d6 485020" 90 15
 
+step "a receiver that disappears without closing the connection is noticed within two minutes"
+# As after a power cut: the packets are dropped, nothing closes the connection
+"${ENGINE}" network disconnect "${NETWORK}" "${OWN}"
+wait_for_log "No Beast data from ${OWN_IP}:30005" 110
+"${ENGINE}" network connect --ip "${OWN_IP}" "${NETWORK}" "${OWN}"
+wait_for_aircraft "${BASE}/data/aircraft.json" "4840d6" 90 15
+
+step "a receiver that stays connected but falls silent is dropped and tried again"
+"${ENGINE}" exec "${OWN}" bash -c 'kill -STOP -1'
+wait_for_log "Connection to ${OWN_IP}:30005 closed, reconnecting" 190
+"${ENGINE}" exec "${OWN}" bash -c 'kill -CONT -1'
+wait_for_aircraft "${BASE}/data/aircraft.json" "4840d6" 240 15
+
 step "the map decoder is restarted after a crash, the app keeps running"
 app_exec bash -c 'for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/dev/null | grep -Eq "^(/usr/bin/qemu[^ ]* )?/usr/bin/dump1090-fa .*--net-bi-port 31004" && kill -SEGV "${d#/proc/}"; done; true'
 wait_for_log "The map decoder was killed by signal 11, restarting in 10 seconds" 20
@@ -169,7 +182,7 @@ wait_for_aircraft "${BASE}/combined/data/aircraft.json" "4840d6" 90
 logged "Map: adding" && fail "an extra source was added without the option"
 
 step "stop"
-"${ENGINE}" stop -t 20 "${APP}" >/dev/null
+stop_app
 code="$("${ENGINE}" inspect -f '{{.State.ExitCode}}' "${APP}")"
 [[ "${code}" == "0" ]] || fail "exit code ${code} after stop"
 

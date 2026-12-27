@@ -4,8 +4,10 @@
 [![Test](https://github.com/tedsluis/ha-app-piaware/actions/workflows/test.yaml/badge.svg)](https://github.com/tedsluis/ha-app-piaware/actions/workflows/test.yaml)
 [![Build](https://github.com/tedsluis/ha-app-piaware/actions/workflows/build.yaml/badge.svg)](https://github.com/tedsluis/ha-app-piaware/actions/workflows/build.yaml)
 
-A Home Assistant app (formerly "add-on") that turns the machine running Home
-Assistant into an ADS-B receiver:
+An unofficial Home Assistant app (formerly "add-on") that turns the machine
+running Home Assistant into an ADS-B receiver. FlightAware, PiAware and
+SkyAware are trademarks of FlightAware, LLC; this project is not made, endorsed
+or supported by FlightAware.
 
 - **dump1090-fa** reads an RTL-SDR stick on 1090 MHz and decodes the aircraft.
 - **piaware** sends the data to [FlightAware](https://www.flightaware.com) and
@@ -19,7 +21,12 @@ Assistant into an ADS-B receiver:
 - The local JSON (`aircraft.json`, `stats.json`, `/health`) is available to
   Home Assistant and other apps; see [docs/CONTRACT.md](docs/CONTRACT.md).
 
-![The SkyAware map in the Home Assistant sidebar](docs/screenshot.jpg)
+![The tar1090 map with all receivers in the Home Assistant sidebar](docs/screenshot.jpg)
+
+The tabs on top switch between the map of all receivers, SkyAware for this
+receiver, the graphs, and the own pages of another receiver:
+
+![The graphs1090 page of another receiver, shown as a tab](docs/screenshot-graphs.jpg)
 
 One container, no privileged mode, no host network, no ports open on the host
 unless you open them. **Status: experimental.**
@@ -61,7 +68,9 @@ the app.
   check and the Home Assistant app linter in containers (`podman` by default,
   set `CONTAINER_ENGINE` to use another engine).
 - `tests/build.sh [amd64|arm64]` builds the image and runs all tests (options,
-  smoke test, feeder ID persistence, services). No hardware and no internet is used.
+  smoke test, feeder ID persistence, services, the combined map, graphs and
+  the pages of other receivers). No hardware is used, and no test container
+  has a route to the internet; the tests check that themselves.
   Building `arm64` on an x86 machine needs `qemu-user-static`.
 - `tests/device.sh` checks a running installation: the AppArmor profiles and
   the stick, which the tests above cannot reach. It runs as root on the Home
@@ -78,5 +87,12 @@ the app.
 
 The app is under the [MIT licence](LICENSE). The image bundles software of
 FlightAware, Debian and others under their own licences; the list with sources
-is at the end of [piaware/DOCS.md](piaware/DOCS.md). This project is not made
+is at the end of [piaware/DOCS.md](piaware/DOCS.md). FlightAware, PiAware and
+SkyAware are trademarks of FlightAware, LLC; this project is not made, endorsed
 or supported by FlightAware.
+
+## Support and security
+
+Questions and bugs go to the
+[issues](https://github.com/tedsluis/ha-app-piaware/issues). A security problem
+is reported privately: see [SECURITY.md](SECURITY.md).

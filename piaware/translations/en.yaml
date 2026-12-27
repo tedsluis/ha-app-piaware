@@ -59,7 +59,8 @@ configuration:
       30005 when left out) and optionally mlat_port (the port with its MLAT results). Only for the map;
       nothing of it goes to FlightAware. With web_port (the port of that receiver's own web pages) its
       own map and graphs get tabs in this app, labelled with name; web_path is the path of its map when
-      that is not "/". Only add receivers you manage yourself: their pages run inside Home Assistant.
+      that is not "/". Only add receivers you manage yourself: their pages run inside Home Assistant,
+      with your rights as an administrator.
 network:
   8081/tcp: The maps and JSON without Home Assistant login
   30005/tcp: Beast output of the decoder

@@ -90,7 +90,7 @@ grep -qi '^content-encoding: gzip' <<<"${headers}" || fail "the database file is
 
 step "a stop writes the database to /data, the next container continues with it"
 wait_until 240 "a finished minute with an aircraft in the database" in_history
-"${ENGINE}" stop -t 30 "${APP}" >/dev/null
+stop_app
 [[ "$("${ENGINE}" inspect -f '{{.State.ExitCode}}' "${APP}")" == "0" ]] || fail "exit code after stop"
 start_app
 wait_for_log "Graphs: continuing with the statistics stored in /data/graphs1090" 120
@@ -99,7 +99,7 @@ wait_until 60 "the restored database" has_rrd
 in_history || fail "the restored database lost the minutes of before the stop"
 
 step "a damaged stored database is not overwritten"
-"${ENGINE}" stop -t 30 "${APP}" >/dev/null
+stop_app
 app_data() { "${ENGINE}" run --rm --platform "linux/${ARCH}" --network none -v "${DATA}:/data:z" --entrypoint /bin/bash "${IMAGE}" -c "$1"; }
 app_data 'head -c 100000 /dev/urandom > /data/graphs1090/localhost.tar.gz; rm -f /data/graphs1090/auto-backup-*'
 before="$(app_data 'sha256sum < /data/graphs1090/localhost.tar.gz')"
@@ -111,7 +111,7 @@ app_running || fail "the app stopped because of the damaged database"
 [[ "$(http_code "${CLIENT_IP}" "${BASE}/health")" == "200" ]] || fail "/health with a damaged database"
 # collectd is failing here: the stop must not wait for its pause
 started=${SECONDS}
-"${ENGINE}" stop -t 30 "${APP}" >/dev/null
+stop_app
 ((SECONDS - started < 20)) || fail "the stop took $((SECONDS - started)) seconds with a failing collectd"
 [[ "$("${ENGINE}" inspect -f '{{.State.ExitCode}}' "${APP}")" == "0" ]] || fail "exit code after a stop with a failing collectd"
 [[ "$(app_data 'sha256sum < /data/graphs1090/localhost.tar.gz')" == "${before}" ]] || fail "the damaged database was overwritten"

@@ -28,6 +28,12 @@ export RECEIVERS_CONF="/run/piaware-app/lighttpd-receivers.conf"
 export RECEIVERS_JSON="/run/piaware-app/receivers.json"
 export WEB_PATH_REGEX='^/([A-Za-z0-9_~-][A-Za-z0-9._~-]*/)*$'
 export MAX_NAME_LENGTH=40
+# A Beast source on another machine: notice within a minute when it is gone
+# without closing the connection (power cut), and give up on a connection that
+# is silent for too long. A decoder sends a heartbeat every minute, so a healthy
+# Beast connection is never silent for that long.
+export BEAST_SOURCE_OPTIONS="connect-timeout=10,keepalive,keepidle=30,keepintvl=10,keepcnt=3"
+export BEAST_SILENCE_LIMIT=150
 export UUID_REGEX='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 
 # option <name> [default]: value from options.json; missing, null and "" give the default.
@@ -86,4 +92,76 @@ wait_for_port() {
         sleep 1
     done
     return 0
+}
+
+# valid_ipv4 <value>: four numbers from 0 to 255
+valid_ipv4() {
+    local part
+    [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
+    for part in ${1//./ }; do
+        (( 10#${part} <= 255 )) || return 1
+    done
+}
+
+# valid_ipv6 <value>: groups of hexadecimal digits with at most one "::".
+# A zone ("%eth0") is not accepted: it names an interface of this container.
+valid_ipv6() {
+    local address="$1" groups
+    [[ "${address}" =~ ^[0-9A-Fa-f:]+$ && "${address}" == *:*:* ]] || return 1
+    [[ "${address}" != *:::* && "${address}" != *::*::* ]] || return 1
+    [[ ! "${address}" =~ [0-9A-Fa-f]{5} ]] || return 1
+    [[ "${address}" == ::* || "${address}" != :* ]] || return 1
+    [[ "${address}" == *:: || "${address}" != *: ]] || return 1
+    groups="$(tr ':' '\n' <<<"${address}" | grep -c .)"
+    if [[ "${address}" == *::* ]]; then
+        (( groups <= 7 ))
+    else
+        (( groups == 8 ))
+    fi
+}
+
+# valid_host <value>: a host name, an IPv4 address or an IPv6 address, without
+# a port. A value of only digits and dots must be a complete IPv4 address.
+valid_host() {
+    if [[ "$1" == *:* ]]; then
+        valid_ipv6 "$1"
+    elif [[ "$1" =~ ^[0-9.]+$ ]]; then
+        valid_ipv4 "$1"
+    else
+        [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
+    fi
+}
+
+# is_self <host>: the host is this app itself
+is_self() {
+    local host="${1,,}" own
+    host="${host%.}"
+    case "${host}" in
+        localhost | 127.* | 0.0.0.0 | ::1 | :: | 0:0:0:0:0:0:0:1 | 0:0:0:0:0:0:0:0) return 0 ;;
+    esac
+    for own in $(hostname 2>/dev/null || true) $(hostname -i 2>/dev/null || true); do
+        [[ "${host}" == "${own,,}" ]] && return 0
+    done
+    return 1
+}
+
+# restart_after <service> <seconds>: called by a finish script after a failure.
+# The pause itself is taken by the run script (restart_pause): s6 waits for a
+# finish script, and a stop of the app must never wait for a pause.
+restart_after() {
+    echo "$2" > "/run/piaware-app/$1.pause"
+}
+
+# restart_pause <service>: first line of work in a run script
+restart_pause() {
+    local mark="/run/piaware-app/$1.pause" delay
+    [[ -e "${mark}" ]] || return 0
+    delay="$(head -n 1 "${mark}" 2>/dev/null || true)"
+    rm -f "${mark}"
+    [[ "${delay}" =~ ^[0-9]+$ ]] || delay=10
+    sleep "${delay}" &
+    # A stop during the pause ends the service at once
+    trap 'kill "$!" 2>/dev/null; exit 0' TERM INT HUP
+    wait "$!" || true
+    trap - TERM INT HUP
 }

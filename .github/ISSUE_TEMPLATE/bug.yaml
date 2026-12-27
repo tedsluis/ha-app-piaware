@@ -1,0 +1,49 @@
+---
+name: Bug or question
+description: Something does not work, or you have a question about the app
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        A security problem? Do not open an issue; see SECURITY.md.
+        Read the troubleshooting section of piaware/DOCS.md first.
+  - type: input
+    id: version
+    attributes:
+      label: Version of the app
+      placeholder: "0.10.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: machine
+    attributes:
+      label: Machine
+      options:
+        - aarch64 (Raspberry Pi, Home Assistant Yellow or Green, ...)
+        - amd64 (PC, NUC, virtual machine)
+    validations:
+      required: true
+  - type: dropdown
+    id: receiver
+    attributes:
+      label: Receiver
+      options:
+        - RTL-SDR stick in this machine
+        - receiver on another machine (external)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: The relevant part of the log
+      description: >-
+        The log hides the feeder ID and the position of the receiver, but it
+        does show your FlightAware user name. Read it before you paste it, and
+        never paste your feeder ID or tokens.
+      render: text

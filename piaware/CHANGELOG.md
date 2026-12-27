@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.10.1
+
+Repairs from a review of 0.10.0. Existing installations need no action.
+
+- A receiver on another machine (`receiver_type: external`) that disappears
+  without closing the connection, for example after a power cut, is noticed
+  within about a minute instead of after two hours. A connection that stays
+  open but is silent for two and a half minutes is dropped and tried again.
+- The pages of another receiver: besides your login, your user name, the
+  address of your Home Assistant and the path of the sidebar page are no
+  longer sent to the other receiver.
+- An address that cannot be used (such as `192.168.1.256`) is refused with a
+  clear message instead of stopping the web server; `external_host` may not be
+  the app itself. An extra receiver that is the same as `external_host` gets
+  its tabs without being added to the map twice.
+- When FlightAware refuses the login, the app tries again every 30 minutes
+  instead of every 10 seconds, and the log says what to check. After another
+  failure piaware restarts after 30 seconds.
+- A stop of the app no longer waits for a service that had just failed, and
+  Home Assistant gives the app 30 seconds to stop, so that the graphs are
+  always written.
+- The Dutch description of `extra_sources` now has the fields for the pages
+  and the warning that came with them.
+- The folder of the aircraft database states its sources and licence.
+  Corrections in the licence table; an unused file of dump1090-fa is removed.
+- The description calls the app unofficial. New: `SECURITY.md`, a form for
+  issues and a section "Support" in the documentation.
+- Tests: no test container has a route to the internet, and the tests check
+  that themselves.
+
 ## 0.10.0
 
 Tabs for the own pages of other receivers.

@@ -8,6 +8,7 @@
 source /usr/local/lib/piaware-app/common.sh
 
 bashio::log.level "$(option log_level info)"
+restart_pause tar1090
 bashio::log.info "Starting tar1090"
 
 # The settings of tar1090's own "default" file, without the optional sources

@@ -10,6 +10,7 @@
 source /usr/local/lib/piaware-app/common.sh
 
 bashio::log.level "$(option log_level info)"
+restart_pause graphs-save
 
 cd /
 while :; do

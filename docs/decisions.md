@@ -541,3 +541,43 @@ checks that; removing the rule makes the test fail (tried).
 
 Not done: removing `Set-Cookie` from the answers of the other receiver. Its scripts
 can set cookies anyway, so it would add nothing.
+
+## D35. Repairs after the review of 0.10.0 — decided (2026-12-27)
+
+A review of 0.10.0 (not an external one: it was done by the builder, with fresh
+readers for each part) gave 56 findings. Version 0.10.1 holds the small repairs.
+What changes in earlier decisions:
+
+- D34 said the session of the visitor never reaches the other receiver. That was
+  true for `Cookie` and `Authorization` only. Now the headers that the Supervisor,
+  Core and the browser add are removed as well (user id and name, ingress path,
+  forwarded host and address, referrer, origin), and `Host` is replaced by the
+  address of the receiver, because lighttpd copies it to `X-Host` and
+  `X-Forwarded-Host`. The test sends each of them with a
+  marker and accepts only a fixed list of header names at the other receiver.
+- D34 also said shielding the pages is not possible. More precisely: a browser
+  sandbox does not work. Passing on data only, with the pages of this app, has not
+  been tried yet and is planned.
+- D33 guarded against a host name that cannot be resolved. An address that the web
+  server cannot use had the same effect and passed the checks. Addresses are now
+  checked, and every generated part of the web server configuration is tried with
+  `lighttpd -tt` before it is used; a part that fails is left out with a warning.
+- D28: the relay of an external receiver gets the same keepalive settings as the
+  relays of the map, and both give up on a decoder connection that is silent for
+  150 seconds (a decoder sends a heartbeat every minute). A port with MLAT results
+  has no such limit: it can be silent for a long time. `socat -T 0` means "stop at
+  once", so the option is left out there.
+- The pauses before a restart moved from the `finish` scripts to the `run` scripts
+  for every service, as collectd already did: s6 waits for a finish script, so a
+  stop of the app waited for the pause of a service that had just failed.
+  `config.yaml` sets `timeout: 30`; the tests stop with the same value and fail
+  when a stop takes more than half of it.
+- piaware: exit code 4 (login refused) and 6 (cannot start) are tried again after
+  30 minutes, other failures after 30 seconds. FlightAware's own unit file does not
+  restart at all for 4 and 6; here the maps keep running and a corrected feeder ID
+  is picked up at the next attempt or the next start.
+- D32: the folder of the aircraft database now holds a file with its sources and
+  the licence of the Mictronics part. Building the database from Mictronics alone
+  is planned before 1.0.0 and will replace D32.
+- D20: no test container has a route to the internet. `start_app` fails when the
+  app container has a default route, and helper containers run without a network.
