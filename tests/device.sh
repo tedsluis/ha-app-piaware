@@ -50,6 +50,9 @@ table="$(in_app bash -c '
             /usr/bin/piaware*) name=piaware ;;
             /usr/sbin/lighttpd*) name=lighttpd ;;
             /usr/sbin/collectd*) name=collectd ;;
+            *piaware-app/relay-service\ map*) name=maprelays ;;
+            *piaware-app/monitor*) name=monitor ;;
+            *piaware-app/graphs-save*) name=graphssave ;;
             *) continue ;;
         esac
         echo "${name} $(awk "/^Uid:/{print \$2}" "$d/status") $(awk "/^CapEff:/{print \$2}" "$d/status")" \
@@ -74,6 +77,45 @@ check "piaware is not root and has no capabilities" \
     '[[ "$(row piaware | cut -d" " -f2)" != "0" && "$(row piaware | cut -d" " -f3)" == "0000000000000000" ]]'
 check "piaware is in the main profile, enforced" '[[ "$(row piaware)" == *" ${SLUG} (enforce)" ]]'
 check "the web server is not root" '[[ "$(row lighttpd | cut -d" " -f2)" != "0" ]]'
+for name in maprelays monitor graphssave; do
+    check "${name} is not root and has no capabilities" \
+        '[[ -n "$(row "${name}")" && "$(row "${name}" | cut -d" " -f2)" != "0" && "$(row "${name}" | cut -d" " -f3)" == "0000000000000000" ]]'
+done
+# Root outside the service manager (s6): only the decoder, and only with a
+# stick. Looked at twice: the health check of the container runs as root for a
+# moment every half minute.
+root_processes() {
+    in_app bash -c '
+        for d in /proc/[0-9]*; do
+            [[ "$d" == "/proc/$$" ]] && continue
+            [[ "$(awk "/^Uid:/{print \$2}" "$d/status" 2>/dev/null)" == "0" ]] || continue
+            [[ "$(awk "/^PPid:/{print \$2}" "$d/status" 2>/dev/null)" == "$$" ]] && continue
+            line="$(tr "\0" " " < "$d/cmdline" 2>/dev/null)"
+            case "${line}" in
+                "" | s6-* | /package/admin/* | /command/*) ;;
+                /usr/bin/dump1090-fa*/tmp/combined*) echo "${line%% *} (map decoder)" ;;
+                /usr/bin/dump1090-fa*) [[ "$1" == "rtlsdr" ]] || echo "${line%% *}" ;;
+                *) echo "${line}" | cut -c1-80 ;;
+            esac
+        done' _ "${receiver}" | sort -u
+}
+first_look="$(root_processes)"
+sleep 3
+roots="$(comm -12 <(echo "${first_look}") <(root_processes) | grep . || true)"
+check "nothing else runs as root outside the service manager${roots:+ (found: ${roots//$'\n'/; })}" '[[ -z "${roots}" ]]'
+# Every listening port is one that DOCS.md names
+allowed="8080 8081 30002 30003 30005 30104 30105 30106 31004"
+[[ "${receiver}" == "rtlsdr" ]] || allowed+=" 30004"
+ports="$(in_app bash -c 'for f in tcp tcp6; do while read -r _ local _ state _; do
+    [[ "${state}" == "0A" ]] && echo "$((16#${local##*:}))"; done < "/proc/net/$f"; done | sort -un | tr "\n" " "')"
+ports_documented() {
+    local port
+    [[ -n "${ports}" ]] || return 1
+    for port in ${ports}; do
+        [[ " ${allowed} " == *" ${port} "* ]] || return 1
+    done
+}
+check "only documented ports listen (${ports% })" ports_documented
 
 echo "== reception (${receiver})"
 log="$(docker logs "${APP}" 2>&1)"
@@ -82,6 +124,9 @@ if [[ "${receiver}" == "rtlsdr" ]]; then
     check "the log has no USB error" '! grep -Eq "usb_claim_interface error|no supported devices" <<<"$(tail -n 200 <<<"${log}")"'
 fi
 check "/health answers ok" '[[ "$(in_app curl -s -m 5 localhost:8081/health | jq -r .status)" == "ok" ]]'
+check "/health counts the messages of the last minute" \
+    '[[ "$(in_app curl -s -m 5 localhost:8081/health | jq -r ".messages_last1min | type")" == "number" ]]'
+check "the health check of the container passes" 'in_app /usr/local/bin/healthcheck'
 first="$(in_app curl -s -m 5 localhost:8081/data/aircraft.json | jq -r .messages)"
 sleep 10
 second="$(in_app curl -s -m 5 localhost:8081/data/aircraft.json | jq -r .messages)"

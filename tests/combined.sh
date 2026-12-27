@@ -27,6 +27,12 @@ start_other() {
         "30005=adsb:${FRAME_POSITION}" "30105=mlat:${FRAME_VELOCITY}"
 }
 
+# read_beast <seconds>: what a client of the Beast output of the receiving
+# decoder gets in that time, as hexadecimal text. It is the stream piaware reads.
+read_beast() {
+    app_exec bash -c "exec 3<>/dev/tcp/127.0.0.1/30005; timeout $1 cat <&3 | od -An -v -tx1 | tr -d ' \n'"
+}
+
 start_network
 start_mock_supervisor
 mkdir -p "${DATA}/piaware"
@@ -58,12 +64,20 @@ body="$(http_body "${CLIENT_IP}" "${BASE}/combined/data/receiver.json")"
 jq -e '.version and .lat and .lon' <<<"${body}" >/dev/null || fail "combined receiver.json: ${body}"
 
 step "nothing can feed from the map decoder"
-# Every listening TCP socket of the container: local address and port
-listening="$(app_exec bash -c 'while read -r _ local _ state _; do
-    if [[ "${state}" == "0A" ]]; then echo "${local%%:*}:$((16#${local##*:}))"; fi; done < /proc/net/tcp' \
-    | sort -t: -k2 -n | tr '\n' ' ')"
+# Every listening TCP socket of the container: local address and port. The
+# list is the one in DOCS.md ("Network"); piaware opens 30105 and 30106 only
+# once its MLAT client runs, which needs FlightAware.
+got="$(listening tcp)"
 want="00000000:8080 00000000:8081 00000000:30002 00000000:30003 00000000:30004 00000000:30005 00000000:30104 0100007F:31004 "
-[[ "${listening}" == "${want}" ]] || fail "listening sockets are '${listening}', expected '${want}'"
+[[ "${got}" == "${want}" ]] || fail "listening sockets are '${got}', expected '${want}'"
+# The same ports of the receiving decoder on IPv6, where the container has it,
+# and nothing else: no web server, no map decoder
+for socket in $(listening tcp6); do
+    case "${socket##*:}" in
+        30002 | 30003 | 30004 | 30005 | 30104) ;;
+        *) fail "an unexpected socket listens on IPv6: ${socket}" ;;
+    esac
+done
 out="$("${ENGINE}" run --rm --platform "linux/${ARCH}" --network "${NETWORK}:ip=${CLIENT_IP}" \
     --entrypoint /bin/bash "${IMAGE}" -c "(exec 3<>/dev/tcp/${APP_IP}/31004) 2>/dev/null && echo open || echo closed")"
 [[ "${out}" == "closed" ]] || fail "the input of the map decoder is reachable from the network"
@@ -78,6 +92,12 @@ sleep 20
 [[ "$(aircraft "${BASE}/data/aircraft.json")" == "4840d6" ]] \
     || fail "data of the extra source reached the receiving decoder: $(aircraft "${BASE}/data/aircraft.json")"
 
+step "the stream that piaware reads carries this receiver only"
+stream="$(read_beast 6)"
+[[ "${stream}" == *"${FRAME_IDENT,,}"* ]] || fail "the Beast output does not carry the aircraft of this receiver"
+[[ "${stream}" != *"${FRAME_POSITION,,}"* && "${stream}" != *"${FRAME_VELOCITY,,}"* ]] \
+    || fail "data of an extra source is in the Beast output that piaware reads"
+
 step "every new service runs as the intended user"
 [[ "$(process_user '/usr/bin/dump1090-fa .*--net-bi-port 31004')" == "dump1090" ]] \
     || fail "map decoder: $(process_user '/usr/bin/dump1090-fa .*--net-bi-port 31004')"
@@ -85,6 +105,10 @@ step "every new service runs as the intended user"
     || fail "tar1090: $(process_user '/bin/bash /usr/local/share/tar1090/tar1090.sh')"
 [[ "$(process_user '(/usr/bin/)?socat -u -T 150 TCP:127.0.0.1:30005,connect-timeout=10,keepalive')" == "nobody" ]] \
     || fail "relay: $(process_user '(/usr/bin/)?socat -u -T 150 TCP:127.0.0.1:30005,connect-timeout=10,keepalive')"
+[[ "$(process_user '(/usr/bin/|/bin/)?bash /usr/bin/bashio /usr/local/lib/piaware-app/relay-service map')" == "nobody" ]] \
+    || fail "the relays of the map run as $(process_user '(/usr/bin/|/bin/)?bash /usr/bin/bashio /usr/local/lib/piaware-app/relay-service map')"
+out="$(root_processes)"
+[[ -z "${out}" ]] || fail "a process outside the service manager runs as root: ${out}"
 
 step "the pages: start page, tar1090 and SkyAware"
 body="$(http_body "${CLIENT_IP}" "${BASE}/")"
@@ -160,7 +184,7 @@ wait_for_aircraft "${BASE}/data/aircraft.json" "4840d6" 90 15
 
 step "a receiver that stays connected but falls silent is dropped and tried again"
 "${ENGINE}" exec "${OWN}" bash -c 'kill -STOP -1'
-wait_for_log "Connection to ${OWN_IP}:30005 closed, reconnecting" 190
+wait_for_log "No Beast data from ${OWN_IP}:30005 (connection closed)" 190
 "${ENGINE}" exec "${OWN}" bash -c 'kill -CONT -1'
 wait_for_aircraft "${BASE}/data/aircraft.json" "4840d6" 240 15
 
@@ -180,6 +204,32 @@ start_app
 wait_for_log "Starting the web server" 90
 wait_for_aircraft "${BASE}/combined/data/aircraft.json" "4840d6" 90
 logged "Map: adding" && fail "an extra source was added without the option"
+
+step "MLAT results that piaware delivers are not sent back to piaware"
+# As piaware does on port 30104: a frame with the timestamp that marks an MLAT
+# result. A second frame with an ordinary timestamp shows that this check sees
+# what does come through.
+cat > "${WORK}/inject.sh" <<INJECT
+frame() { printf "\\x1a3\$1\\x80\$(sed 's/../\\\\x&/g' <<<"\$2")"; }
+exec 3<>/dev/tcp/127.0.0.1/30104
+for _ in \$(seq 1 60); do
+    frame '\\xff\\x00\\x4d\\x4c\\x41\\x54' ${FRAME_VELOCITY} >&3
+    frame '\\x00\\x00\\x00\\x00\\x00\\x01' ${FRAME_POSITION} >&3
+    sleep 0.25
+done
+INJECT
+"${ENGINE}" exec -i "${APP}" bash -s < "${WORK}/inject.sh" &
+inject=$!
+# Both arrive at the receiving decoder, the first one as MLAT
+wait_for_aircraft "${BASE}/data/aircraft.json" "40621d 4840d6 485020" 12
+body="$(http_body "${CLIENT_IP}" "${BASE}/data/aircraft.json")"
+jq -e '.aircraft[] | select(.hex == "485020") | (.mlat | length) > 0' <<<"${body}" >/dev/null \
+    || fail "the frame with the MLAT timestamp is not taken as MLAT: ${body}"
+stream="$(read_beast 6)"
+wait "${inject}" || true
+[[ "${stream}" == *"${FRAME_IDENT,,}"* ]] || fail "the Beast output does not carry the aircraft of this receiver"
+[[ "${stream}" == *"${FRAME_POSITION,,}"* ]] || fail "the frame with an ordinary timestamp did not come through: the check sees nothing"
+[[ "${stream}" != *"${FRAME_VELOCITY,,}"* ]] || fail "an MLAT result is in the Beast output that piaware reads"
 
 step "stop"
 stop_app

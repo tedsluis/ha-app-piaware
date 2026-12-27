@@ -1,17 +1,22 @@
 #!/command/with-contenv bashio
 # shellcheck shell=bash
 # ==============================================================================
-# Stop the container when the decoder keeps failing; a single crash is restarted.
+# The decoder is started again when it fails, for as long as it takes: a stick
+# that is unplugged, or a USB hub that comes back slowly, must not end the app.
+# The pause between the attempts grows from 5 seconds to 5 minutes; the run
+# script takes it. Meanwhile the maps of the other receivers, the tabs and the
+# graphs keep working, and /health says that there is no decoder.
 # Arguments from s6: the exit code (256 when killed by a signal) and the signal.
 # ==============================================================================
 # shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
 source /usr/local/lib/piaware-app/common.sh
 readonly EXIT_CODE="${1}"
 readonly SIGNAL="${2:-0}"
-readonly COUNT_FILE=/run/dump1090-fa.failures
-readonly START_FILE=/run/dump1090-fa.started
-readonly MAX_FAILURES=5
+readonly FIRST_PAUSE=5
+readonly MAX_PAUSE=300
 readonly HEALTHY_AFTER=600
+# At the longest pause the log gets one line an hour
+readonly REPORT_EVERY=12
 
 # A normal stop: exit 0, or ended by SIGHUP, SIGINT or SIGTERM
 if [[ "${EXIT_CODE}" -eq 0 ]]; then
@@ -21,27 +26,51 @@ if [[ "${EXIT_CODE}" -eq 256 ]] && [[ "${SIGNAL}" -eq 1 || "${SIGNAL}" -eq 2 || 
     exit 0
 fi
 
-# Failures only add up while the decoder does not stay up: after ten minutes of
-# running the count starts again
-started="$(cat "${START_FILE}" 2>/dev/null || echo 0)"
-if [[ "${started}" =~ ^[0-9]+$ ]] && (( $(date +%s) - started >= HEALTHY_AFTER )); then
-    rm -f "${COUNT_FILE}"
-fi
-
-failures=$(($(cat "${COUNT_FILE}" 2>/dev/null || echo 0) + 1))
-echo "${failures}" > "${COUNT_FILE}"
-
 if [[ "${EXIT_CODE}" -eq 256 ]]; then
     reason="was killed by signal ${SIGNAL}"
 else
     reason="exited with code ${EXIT_CODE}"
 fi
 
-if [[ "${EXIT_CODE}" -eq 64 || "${failures}" -ge "${MAX_FAILURES}" ]]; then
-    bashio::log.fatal "dump1090-fa ${reason} (failure ${failures}); stopping the app"
+# A mistake in the app itself (run-decoder was called wrongly), not a missing
+# device: trying again cannot help
+if [[ "${EXIT_CODE}" -eq 64 ]]; then
+    bashio::log.fatal "dump1090-fa ${reason}; stopping the app"
     echo 1 > /run/s6-linux-init-container-results/exitcode
     exec /run/s6/basedir/bin/halt
 fi
 
-bashio::log.warning "dump1090-fa ${reason} (failure ${failures} of ${MAX_FAILURES}), restarting in 5 seconds"
-restart_after dump1090-fa 5
+# Failures only add up while the decoder does not stay up: after ten minutes of
+# running the count, and with it the pause, starts again
+now="$(date +%s)"
+started="$(cat "${DECODER_STARTED_FILE}" 2>/dev/null || echo 0)"
+if [[ "${started}" =~ ^[0-9]+$ ]] && (( now - started >= HEALTHY_AFTER )); then
+    rm -f "${DECODER_FAILURES_FILE}"
+fi
+failures="$(cat "${DECODER_FAILURES_FILE}" 2>/dev/null || echo 0)"
+[[ "${failures}" =~ ^[0-9]+$ ]] || failures=0
+failures=$((failures + 1))
+echo "${failures}" > "${DECODER_FAILURES_FILE}"
+
+# 5, 10, 20, 40, 80, 160 and then 300 seconds
+pause="${MAX_PAUSE}"
+first_at_max=1
+while (( FIRST_PAUSE << (first_at_max - 1) < MAX_PAUSE )); do
+    first_at_max=$((first_at_max + 1))
+done
+if (( failures < first_at_max )); then
+    pause=$((FIRST_PAUSE << (failures - 1)))
+fi
+
+# For /health: the decoder is not hanging, the app waits for the next attempt
+echo $((now + pause)) > "${DECODER_RETRY_FILE}"
+chmod 644 "${DECODER_RETRY_FILE}"
+
+if (( failures < first_at_max )); then
+    bashio::log.warning "dump1090-fa ${reason} (failure ${failures}), next attempt in ${pause} seconds"
+elif (( failures == first_at_max )); then
+    bashio::log.error "dump1090-fa ${reason} (failure ${failures}). The decoder does not start: with a stick, check that it is plugged in and not in use. The app keeps running and tries again every $((MAX_PAUSE / 60)) minutes; the maps of other receivers and the graphs keep working."
+elif (( (failures - first_at_max) % REPORT_EVERY == 0 )); then
+    bashio::log.warning "dump1090-fa ${reason} (failure ${failures}); still trying every $((MAX_PAUSE / 60)) minutes"
+fi
+restart_after dump1090-fa "${pause}"

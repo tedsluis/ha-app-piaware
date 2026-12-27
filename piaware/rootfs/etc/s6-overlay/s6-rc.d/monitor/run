@@ -1,0 +1,21 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# monitor: a line in the log when the decoder runs but hears nothing, see
+# /usr/local/lib/piaware-app/monitor. Runs as the user nobody.
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+
+bashio::log.level "$(option log_level info)"
+restart_pause monitor
+
+APP_LOG_LEVEL="$(option log_level info)"
+if [[ "$(option receiver_type rtlsdr)" == "external" ]]; then
+    RECEPTION_HINT="check the receiver at $(option external_host):$(option external_port 30005)"
+else
+    RECEPTION_HINT="check the antenna and its cable"
+fi
+export APP_LOG_LEVEL RECEPTION_HINT
+
+exec s6-setuidgid nobody /usr/bin/bashio /usr/local/lib/piaware-app/monitor

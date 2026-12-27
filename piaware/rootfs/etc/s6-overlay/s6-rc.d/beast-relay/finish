@@ -1,0 +1,10 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# The relay of the external receiver is started again when it stops, after a pause which the run script takes,
+# and says so in the log.
+# Arguments from s6: the exit code (256 when killed by a signal) and the signal.
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+finish_restart beast-relay "The relay of the external receiver" "${1}" "${2:-0}" 10

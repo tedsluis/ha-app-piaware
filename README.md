@@ -33,7 +33,7 @@ unless you open them. **Status: experimental.**
 
 ## Requirements
 
-- Home Assistant OS or Supervised on `aarch64` or `amd64`.
+- Home Assistant OS, Home Assistant 2026.2 or newer, on `aarch64` or `amd64`.
 - An RTL-SDR stick (RTL2832U) with a 1090 MHz antenna.
 - Optional: a free FlightAware account.
 
@@ -83,6 +83,8 @@ the app.
 - `tests/updates.sh <image> <arch>` reports packages in an image for which a
   newer version is offered. `tests/build.sh` ends with it; it is the one step
   that needs the internet after the build (`TESTS_OFFLINE=1` skips it).
+  `TESTS_LONG=1 tests/services.sh <image> <arch>` adds the ten minutes without
+  a stick.
 - Releases: bump `version` and the changelog, push the tag `v<version>` on the
   last commit of the pull request, wait for the workflow `Build`, run the check
   `Release check` again, merge with a merge commit. A release is built without

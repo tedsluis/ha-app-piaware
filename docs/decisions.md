@@ -646,3 +646,78 @@ From the review of 0.10.0 (BUILD-001, BUILD-002, CI-001, CI-002, BUILD-004, CI-0
 Not done here: `latest` can still move back when an older version is released after a
 newer one (it is used as nothing but a label), and the rights of the Renovate app on the
 repository were not readable through the API.
+
+## D37. The app recovers by itself and says what is wrong — decided (2026-12-27)
+
+From the review of 0.10.0 (REL-001, AVL-001, GRAPH-002, GRAPH-003, DATA-001, SEC-003,
+HA-001, HA-002, NET-001, MLAT-001, PRIV-001). Version 0.11.0. What changes in earlier
+decisions:
+
+- **A missing stick no longer stops the app** (replaces the stop after five failures
+  from phase 1). The decoder is started again for as long as it takes, with a pause
+  that grows from 5 seconds to 5 minutes. A stick that is away for a minute, or a hub
+  that comes back slowly, used to end the feed, the map of the other receivers, the
+  tabs and the graphs until somebody started the app. The stop remains for exit code
+  64 only, which is a mistake in the app itself.
+- **D12, health.** `/health` keeps its rule (200 while `aircraft.json` is fresh) and
+  gets a third state, `no_decoder`, for the time the app waits before it tries the
+  decoder again; the finish script of the decoder writes the time of the next attempt,
+  and `/health` reads it. The answer also carries the messages of the last minute and
+  the indicators of piaware, as information. The Docker `HEALTHCHECK` now asks the web
+  server for `/health`, so a web server that is gone makes the container unhealthy too.
+  It passes for `ok` and for `no_decoder`. Read in the Supervisor source
+  (`supervisor/apps/app.py`, `_restart_after_problem`): with Watchdog on, an unhealthy
+  container is restarted, at most five times, and then a repair issue is raised. A
+  restart does not bring a stick back and takes the other pages down each time, so
+  "waiting for the stick" is not unhealthy. The price: Home Assistant shows nothing
+  when the stick is gone; that is for the integration (a problem sensor from `/health`).
+- **No restart for silence.** A decoder that runs but counts no message in a quarter of
+  an hour gets a warning in the log, from a small service of its own (`monitor`, user
+  nobody), repeated every six hours. piaware that is not logged in is shown in
+  `/health` and in the log, and is no reason to restart either.
+- **D31, corrected.** The stored database of the graphs is not replaced in one step:
+  the script of graphs1090 writes a temporary file, moves the current file to the
+  weekly copy and then renames. In between there is no `localhost.tar.gz`. The design
+  is robust because reading falls back on the weekly copy, and because the hourly save
+  now waits for a write that is under way when the app stops, so that the write at the
+  stop does not run next to it. A backup made while the app runs holds a complete
+  current file or a complete weekly copy.
+- **An unreadable database is set aside.** After three attempts the files that could
+  not be read get the name `<file>.unreadable-<date>` and the graphs start empty; such
+  files are removed after 60 days. Not when the reason is no room or no permission:
+  then the stored files are fine. Before, the only way out was to remove the app, which
+  also removes the feeder ID.
+- **Loops do not run as root.** The relays (`relay-service`), the hourly save
+  (`graphs-save`) and the monitor are scripts of their own that the run script starts
+  as nobody or as the user of the graphs; what they need from the options comes in
+  through the environment, so they do not read `/data/options.json`. One relay that
+  ends takes the service down, and s6 starts it again. Outside s6 only the decoder runs
+  as root, and only with a stick (D18); while it waits for a stick, its run script
+  sleeps as root.
+- **A wrong extra source does not stop the feed.** `extra_sources` is for the map. An
+  entry with an error is left out with a warning, and keeps its place in the list, so
+  the addresses of the other tabs do not change. The form refuses the plain mistakes
+  before saving (a pattern for the host, a length for the name). Every other wrong
+  option still stops the app: receiving with a wrong `gain` or feeding with a wrong
+  `feeder_id` is worse than not starting.
+- **Minimum version.** `homeassistant: "2026.2.0"`, the version in which add-ons became
+  apps, which is the wording of the documentation. Older versions were never tried.
+  `panel_admin` cannot be written out: the app linter refuses a key with its default
+  value. D34 depends on that default (administrators only), so `tests/lint.sh` fails
+  when the key appears.
+- **D28, the ports.** The rule "piaware only sees the data of one receiver" holds for
+  the sources in the options. It does not hold against another app on the internal
+  network of the Supervisor: the receiving decoder listens on all addresses, and a
+  Beast frame with an ordinary timestamp sent to its input (30104, or 30004 with an
+  external receiver) goes out on 30005. This was measured on the workstation, is
+  accepted and is written down in `DOCS.md`; binding the decoder to 127.0.0.1 would
+  need relays for 30005 and 30003 and is not planned. The tests now look at the stream
+  itself: what a client of port 30005 receives while extra sources are on the map, and
+  that a frame with the MLAT timestamp delivered to 30104 does not come out again.
+  Tried once on the workstation with the run script changed to pass `--forward-mlat`:
+  the marked frame then does come out on 30005, so the check fails for that mistake.
+- **The log of the decoders passes the filter** that hides positions: a source that
+  sends its own position makes dump1090-fa print it with five decimals.
+
+Not done: a `watchdog:` URL in `config.yaml` (D12 stands), and a notification in Home
+Assistant when the stick is gone.

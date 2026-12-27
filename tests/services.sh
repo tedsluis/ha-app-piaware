@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Behaviour of the services that the smoke test does not reach: the RTL-SDR
-# branch of the decoder, the stop after repeated failures, the order of the
+# branch of the decoder, a decoder that cannot start, the order of the
 # position sources and the real log lines of piaware passing the filter.
 # Usage: tests/services.sh <image> <amd64|arm64>
+# TESTS_LONG=1 adds the ten minutes without a stick.
 set -euo pipefail
 
 IMAGE="$1"
@@ -12,13 +13,15 @@ source "$(dirname "$0")/lib.sh"
 
 EXTERNAL='"receiver_type": "external", "external_host": "192.0.2.1"'
 
-wait_for_exit() {
-    for _ in $(seq 1 "$1"); do
-        app_running || return 0
-        sleep 1
-    done
-    fail "the container is still running after $1 seconds"
+OTHER="${RUN_ID}-other"
+OTHER_IP=172.30.32.32
+CLIENT_IP=172.30.32.20
+BASE="http://${APP_IP}:8081"
+cleanup_sources() {
+    "${ENGINE}" rm -f "${OTHER}" >/dev/null 2>&1 || true
+    cleanup
 }
+trap cleanup_sources EXIT
 
 # /data/piaware belongs to the piaware user of the container after the first
 # start, so the test writes there from inside the user namespace of the engine
@@ -30,18 +33,66 @@ start_network
 mkdir -p "${DATA}/piaware"
 echo "${TEST_FEEDER_ID}" > "${DATA}/piaware/feeder_id"
 
-step "RTL-SDR mode without a stick: five attempts, then the app stops with an error"
-echo '{"receiver_type": "rtlsdr", "latitude": 12.3456, "longitude": -65.4321}' > "${DATA}/options.json"
+step "RTL-SDR mode without a stick: the app keeps running and keeps trying"
+start_beast_source "${OTHER}" "${OTHER_IP}" "30005=adsb:${FRAME_POSITION}"
+cat > "${DATA}/options.json" <<JSON
+{"receiver_type": "rtlsdr", "latitude": 12.3456, "longitude": -65.4321,
+ "extra_sources": [{"host": "${OTHER_IP}"}]}
+JSON
 start_app
+started=${SECONDS}
 wait_for_log "Starting dump1090-fa with the RTL-SDR stick" 90
 wait_for_log "rtlsdr: no supported devices found." 30
-wait_for_log "(failure 1 of 5), restarting in 5 seconds" 30
-wait_for_exit 90
-logged "dump1090-fa exited with code 1 (failure 5); stopping the app" || fail "no message about the stop"
-code="$("${ENGINE}" inspect -f '{{.State.ExitCode}}' "${APP}")"
-[[ "${code}" != "0" ]] || fail "exit code 0 after the decoder kept failing"
+wait_for_log "dump1090-fa exited with code 1 (failure 1), next attempt in 5 seconds" 30
+# The pause between the attempts grows
+wait_for_log "(failure 2), next attempt in 10 seconds" 30
+wait_for_log "(failure 3), next attempt in 20 seconds" 40
+app_running || fail "the app stopped because the stick is missing"
 logged "Receiver position taken from the options" || fail "position not taken from the options"
+
+step "without a decoder /health says so, the container stays healthy and the other receivers stay on the map"
+body="$(http_body "${CLIENT_IP}" "${BASE}/health")"
+[[ "$(http_code "${CLIENT_IP}" "${BASE}/health")" == "503" ]] || fail "/health is not 503 without a decoder"
+jq -e '.status == "no_decoder" and .aircraft_json_age == -1 and .messages_last1min == null' <<<"${body}" >/dev/null \
+    || fail "/health without a decoder: ${body}"
+# A restart of the app does not bring a stick back
+app_exec /usr/local/bin/healthcheck >/dev/null || fail "the HEALTHCHECK command fails while the app waits for the stick"
+wait_for_aircraft "${BASE}/combined/data/aircraft.json" "40621d" 60
+for path in / /tar1090/ /skyaware/ /graphs1090/ /combined/data/receiver.json; do
+    [[ "$(http_code "${CLIENT_IP}" "${BASE}${path}")" == "200" ]] || fail "8081${path} without a decoder"
+done
 no_secrets_in_log
+
+if [[ "${TESTS_LONG:-0}" == "1" ]]; then
+    step "still so after ten minutes, with an attempt every five minutes"
+    sleep $((600 - (SECONDS - started)))
+    app_running || fail "the app stopped within ten minutes without a stick"
+    logged "(failure 7). The decoder does not start" || fail "no line that the decoder does not start"
+    attempts="$(log_count "Starting dump1090-fa with the RTL-SDR stick")"
+    [[ "${attempts}" -ge 7 && "${attempts}" -le 9 ]] || fail "${attempts} attempts in ten minutes"
+    [[ "$(http_body "${CLIENT_IP}" "${BASE}/health" | jq -r '.status')" == "no_decoder" ]] || fail "/health after ten minutes"
+    app_exec /usr/local/bin/healthcheck >/dev/null || fail "the HEALTHCHECK command fails after ten minutes"
+    wait_for_aircraft "${BASE}/combined/data/aircraft.json" "40621d" 30 15
+fi
+
+step "a stop does not wait for the pause of the decoder"
+stop_app
+code="$("${ENGINE}" inspect -f '{{.State.ExitCode}}' "${APP}")"
+[[ "${code}" == "0" ]] || fail "exit code ${code} after a stop without a stick"
+"${ENGINE}" rm -f "${OTHER}" >/dev/null
+
+step "a decoder that runs but hears nothing is recognised"
+# The service looks once a minute; here its judgement on four sets of statistics
+# shellcheck disable=SC2016  # the script below must expand inside the container
+out="$(in_image '
+    now="$(date +%s)"
+    stats() { echo "{\"last15min\": {\"start\": $((now - $1)), \"end\": ${now}, \"messages\": $2}}" > /tmp/stats.json; }
+    stats 900 0; /usr/local/lib/piaware-app/monitor check /tmp/stats.json
+    stats 900 12; /usr/local/lib/piaware-app/monitor check /tmp/stats.json
+    stats 300 0; /usr/local/lib/piaware-app/monitor check /tmp/stats.json
+    stats 900 0; touch -d "10 minutes ago" /tmp/stats.json; /usr/local/lib/piaware-app/monitor check /tmp/stats.json
+    /usr/local/lib/piaware-app/monitor check /tmp/none.json' | tr '\n' ' ')"
+[[ "${out}" == "silent ok unknown unknown unknown " ]] || fail "the judgement of the monitor: ${out}"
 
 step "position: the options win, and Home Assistant is not asked"
 start_mock_supervisor
@@ -60,6 +111,18 @@ wait_for_log "Could not read the location from Home Assistant" 90
 wait_for_log "Receiver position taken from the location set on FlightAware" 30
 wait_for_log "Starting the web server" 60
 no_secrets_in_log
+
+step "what piaware stores belongs to piaware, a second name for another file does not"
+# The location file above was written by root; a hard link could hand a file
+# of root to piaware
+[[ "$(app_exec stat -c '%U' /data/piaware/location.env)" == "piaware" ]] \
+    || fail "location.env belongs to $(app_exec stat -c '%U' /data/piaware/location.env)"
+"${ENGINE}" unshare ln "${DATA}/options.json" "${DATA}/piaware/second-name"
+start_app
+wait_for_log "Starting the web server" 90
+[[ "$(app_exec stat -c '%U' /data/options.json)" == "root" ]] \
+    || fail "options.json belongs to $(app_exec stat -c '%U' /data/options.json) after a start with a hard link"
+"${ENGINE}" unshare rm -f "${DATA}/piaware/second-name"
 
 step "position: a location file with anything but numbers is ignored"
 # shellcheck disable=SC2016  # the text must reach the file unexpanded
@@ -109,6 +172,25 @@ log="$(app_log)"
 [[ "${log}" == *"reported location: (hidden)"* ]] || fail "reported location not masked"
 [[ "${log}" != *"192.0.2.7"* && "${log}" != *"123456789"* ]] || fail "the MLAT address or key is in the log"
 no_secrets_in_log
+
+step "the log of the decoders passes the filter too"
+# A stand-in that prints what dump1090-fa prints when a source sends its position
+cat > "${WORK}/decoder-stub" <<STUB
+#!/bin/bash
+echo "Autodetected receiver location: ${TEST_LAT}0, ${TEST_LON}0 at 7m AMSL"
+echo "the decoder stub is done"
+exec sleep infinity
+STUB
+chmod 755 "${WORK}/decoder-stub"
+EXTRA_RUN_ARGS=(-v "${WORK}/decoder-stub:/usr/bin/dump1090-fa:ro,z")
+start_app
+wait_for_log "the decoder stub is done" 90
+wait_for_log "Autodetected receiver location: (hidden)" 10
+[[ "$(log_count "Autodetected receiver location: (hidden)")" == "2" ]] \
+    || fail "not both decoders pass the filter: $(log_count "Autodetected receiver location: (hidden)") lines"
+no_secrets_in_log
+stop_app
+EXTRA_RUN_ARGS=()
 
 step "a login that FlightAware refuses is not repeated every few seconds, and a stop does not wait"
 # piaware exits with 4 when the login is refused

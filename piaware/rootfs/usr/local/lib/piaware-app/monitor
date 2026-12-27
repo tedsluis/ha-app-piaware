@@ -1,0 +1,64 @@
+#!/usr/bin/env bashio
+# shellcheck shell=bash
+# ==============================================================================
+# monitor: says so in the log when the decoder runs but hears nothing for a
+# quarter of an hour (an antenna that came loose, a deaf stick, an external
+# receiver that sends nothing), and when the messages come back. It only
+# reads the statistics of the decoder and never restarts anything. Started by
+# the service monitor as the user nobody.
+#
+# monitor check <stats.json>   prints "silent", "ok" or "unknown" and stops
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+
+readonly CHECK_EVERY=60
+readonly REPEAT_EVERY=21600
+
+# reception <stats.json>: "silent" when the decoder has run for a quarter of an
+# hour and counted no message in it, "ok" when it counted any, "unknown" when
+# the statistics are missing, old or younger than a quarter of an hour
+reception() {
+    local file="$1" now
+    now="$(date +%s)"
+    if [[ ! -f "${file}" ]] || (( now - $(stat -c %Y "${file}" 2>/dev/null || echo 0) > 180 )); then
+        echo unknown
+        return 0
+    fi
+    jq -r '.last15min as $period
+        | if ($period | type) != "object" or (($period.end // 0) - ($period.start // 0)) < 840 then "unknown"
+          elif ($period.messages // 0) == 0 then "silent"
+          else "ok" end' "${file}" 2>/dev/null || echo unknown
+}
+
+if [[ "${1:-}" == "check" ]]; then
+    reception "${2:?file missing}"
+    exit 0
+fi
+
+bashio::log.level "${APP_LOG_LEVEL:-info}"
+state=unknown
+last_warning=0
+trap 'kill "${sleeper:-}" 2>/dev/null || true; exit 0' TERM INT HUP
+while :; do
+    sleep "${CHECK_EVERY}" &
+    sleeper=$!
+    wait "${sleeper}" || true
+    now="$(date +%s)"
+    case "$(reception "${JSON_DIR}/stats.json")" in
+        silent)
+            if [[ "${state}" != "silent" ]] || (( now - last_warning >= REPEAT_EVERY )); then
+                bashio::log.warning "No messages were received in the last 15 minutes. The decoder runs, but hears nothing: ${RECEPTION_HINT:-check the antenna and its cable}."
+                last_warning="${now}"
+            fi
+            state=silent
+            ;;
+        ok)
+            if [[ "${state}" == "silent" ]]; then
+                bashio::log.info "Messages are received again"
+            fi
+            state=ok
+            ;;
+        *) ;;
+    esac
+done

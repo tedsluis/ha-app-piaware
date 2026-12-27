@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.11.0
+
+The app recovers by itself. Existing installations need no action. From this
+version on Home Assistant 2026.2 or newer is needed.
+
+**Changed behaviour**
+
+- A stick that is missing or cannot be opened no longer stops the app. The
+  decoder is tried again for as long as it takes: after 5, 10, 20 seconds and
+  so on, in the end every 5 minutes. The maps of other receivers, the tabs and
+  the graphs keep working meanwhile. Before, the app stopped after five
+  attempts and stayed down.
+- An entry of `extra_sources` with a mistake no longer stops the app. It is
+  left out with a warning in the log, and the app keeps receiving and feeding.
+  The form now refuses a host with a space in it and a name of more than 40
+  characters before saving.
+- With Watchdog on, Home Assistant now also restarts the app when its web
+  server no longer answers. It does not restart the app while the app waits
+  for a missing stick.
+
+**New**
+
+- `/health` on port 8081 tells more: `"status": "no_decoder"` while the app
+  waits for a decoder that cannot start, the number of messages of the last
+  minute, and the indicators of piaware (piaware, FlightAware, MLAT, radio).
+  The status code keeps its meaning.
+- A warning in the log when the decoder runs but has counted no message for 15
+  minutes (antenna, cable or the external receiver), and a line when messages
+  come back.
+- A stored database of the graphs that cannot be read is tried three times and
+  then set aside under another name; the graphs start empty by themselves.
+  Before, the only way out was to remove the app.
+- The web server and the relays are started again with a line in the log and a
+  short pause; a relay that stops is no longer left unnoticed.
+
+**Security and privacy**
+
+- The relays, the hourly save of the graphs and the new monitor run as an
+  unprivileged user from their first line. Outside the service manager only
+  the decoder still runs as root, and only with a stick.
+- The log of the decoders passes the same filter as that of piaware: a
+  receiver position that another source sends is not printed.
+- Everything piaware stores is given to its user at each start, also after a
+  restore.
+
+**Documentation and tests**
+
+- `DOCS.md` lists every port that listens inside the app, what the app does by
+  itself when something fails, what the log does show, and that the page in
+  the sidebar is for administrators only.
+- New tests read the Beast stream that piaware gets: no aircraft of an extra
+  receiver in it, and no MLAT result that piaware delivered itself. Another
+  compares the listening sockets on IPv4 and IPv6 with the list in `DOCS.md`.
+- Decision D37; the description of the stored graphs in D31 is corrected there.
+
 ## 0.10.3
 
 A newer tar1090. Existing installations need no action.

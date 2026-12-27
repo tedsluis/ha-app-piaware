@@ -17,18 +17,50 @@ if ! problems="$(/usr/local/lib/piaware-app/validate-options)"; then
 fi
 bashio::log.level "$(option log_level info)"
 
+# --- state of an earlier start --------------------------------------------------
+# The pauses and counters of the services do not outlive a restart of the app
+mkdir -p "${STATE_DIR}" "${RELAY_STATE_DIR}"
+rm -f "${STATE_DIR}"/*.pause "${STATE_DIR}"/decoder.* "${STATE_DIR}"/collectd.* \
+    "${RELAY_STATE_DIR:?}"/*
+# The relays run as nobody; only they write here
+chown nobody "${RELAY_STATE_DIR}"
+chmod 700 "${RELAY_STATE_DIR}"
+
+# --- extra sources --------------------------------------------------------------
+# An entry with an error is left out, with a warning: the map then misses that
+# receiver, but the app keeps receiving and feeding. The numbers of the other
+# entries stay the same, so that the address of a tab does not change.
+unused="$(/usr/local/lib/piaware-app/validate-options --sources || true)"
+unused_numbers=""
+while IFS=$'\t' read -r number reason; do
+    [[ -n "${number}" ]] || continue
+    bashio::log.warning "Option 'extra_sources' entry ${number} is not used: ${reason}"
+    unused_numbers+="${number} "
+done <<<"${unused}"
+jq -c --arg unused "${unused_numbers}" '
+    ($unused | split(" ") | map(select(. != "") | tonumber)) as $skip
+    | [(.extra_sources // []) | to_entries[]
+       | . as $entry
+       | if ($skip | index($entry.key + 1)) then null else $entry.value end]' \
+    "${OPTIONS_FILE}" > "${SOURCES_FILE}"
+chmod 644 "${SOURCES_FILE}"
+
 # --- directories --------------------------------------------------------------
 # State that must survive updates and rebuilds lives in /data
-mkdir -p "${CACHE_DIR}" "${STATUS_DIR}" "${JSON_DIR}" "$(dirname "${POSITION_FILE}")" \
+mkdir -p "${CACHE_DIR}" "${STATUS_DIR}" "${JSON_DIR}" \
     "${MAP_JSON_DIR}" "${TAR1090_RUN_DIR}"
 # Never follow a link: the directory belongs to piaware, which is not trusted
 chown -h piaware:piaware "${CACHE_DIR}" "${STATUS_DIR}"
 if [[ -L "${CACHE_DIR}/feeder_id" || ( -e "${CACHE_DIR}/feeder_id" && ! -f "${CACHE_DIR}/feeder_id" ) ]]; then
     bashio::log.warning "The stored feeder ID is not a regular file; it is removed"
     rm -rf "${CACHE_DIR}/feeder_id"
-elif [[ -f "${CACHE_DIR}/feeder_id" ]]; then
-    chown -h piaware:piaware "${CACHE_DIR}/feeder_id"
 fi
+# Everything piaware keeps there belongs to piaware, also after a restore or
+# when the number of its user changed with a new image. Only directories and
+# files with one name: a second name (hard link) could be a file of root.
+find "${CACHE_DIR}" -xdev \( -type d -o \( -type f -links 1 \) \) \
+    -exec chown -h piaware:piaware {} + \
+    || bashio::log.warning "Could not give every file in ${CACHE_DIR} to piaware"
 chmod 700 "${CACHE_DIR}"
 chmod 755 "${STATUS_DIR}" "${JSON_DIR}" "${MAP_JSON_DIR}" "${TAR1090_RUN_DIR}"
 # The map decoder and tar1090 each write their own directory in /tmp
@@ -45,7 +77,6 @@ chown -R -h graphs1090 "${GRAPHS_DB_DIR}" "${GRAPHS_PNG_DIR}" "${GRAPHS_HTML_DIR
 chmod 755 "${GRAPHS_DB_DIR}" "${GRAPHS_PNG_DIR}" "${GRAPHS_HTML_DIR}"
 chmod 700 "${GRAPHS_STORE_DIR}"
 ln -sfn "${GRAPHS_DB_DIR}" /run/collectd
-rm -f "${GRAPHS_FAILED_MARK}"
 ln -sfn "${GRAPHS_PNG_DIR}" /run/graphs1090
 
 # --- pages of the extra receivers ---------------------------------------------
@@ -70,11 +101,8 @@ for header in "${REMOVED_REQUEST_HEADERS[@]}"; do
 done
 removed_headers="${removed_headers%, }"
 
-# The pauses of the services (restart_pause) do not outlive a restart of the app
-rm -f /run/piaware-app/*.pause
-
 : > "${RECEIVERS_CONF}"
-readonly RECEIVER_TRY_CONF=/run/piaware-app/lighttpd-receiver-try.conf
+readonly RECEIVER_TRY_CONF="${STATE_DIR}/lighttpd-receiver-try.conf"
 shown=()
 while read -r number host web_port; do
     [[ -n "${number}" ]] || continue
@@ -108,13 +136,13 @@ done < <(receiver_pages)
 rm -f "${RECEIVER_TRY_CONF}"
 jq -c --arg shown "${shown[*]:-}" '
     ($shown | split(" ") | map(select(. != "") | tonumber)) as $ids
-    | [(.extra_sources // []) | to_entries[]
+    | [to_entries[]
        | . as $entry | ($entry.key + 1) as $n
-       | select($ids | index($n))
+       | select($entry.value != null and ($ids | index($n)))
        | {id: $n,
           name: (($entry.value.name // "") | tostring | if . == "" then "Receiver \($n + 1)" else . end),
           map: "receiver/\($n)\(($entry.value.web_path // "") | if . == "" then "/" else . end)",
-          graphs: "receiver/\($n)/graphs1090/"}]' "${OPTIONS_FILE}" > "${RECEIVERS_JSON}"
+          graphs: "receiver/\($n)/graphs1090/"}]' "${SOURCES_FILE}" > "${RECEIVERS_JSON}"
 chmod 644 "${RECEIVERS_CONF}" "${RECEIVERS_JSON}"
 
 # --- receiver position --------------------------------------------------------

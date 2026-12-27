@@ -1,0 +1,50 @@
+#!/usr/bin/env bashio
+# shellcheck shell=bash
+# ==============================================================================
+# graphs-save: once an hour writes the database of the graphs from memory to
+# /data. Started by the service graphs-save as the user of the graphs.
+#
+# A stop waits for a write that is under way: when the app stops, collectd
+# writes the database once more, and two writers must never run at once.
+# ==============================================================================
+# shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
+source /usr/local/lib/piaware-app/common.sh
+
+bashio::log.level "${APP_LOG_LEVEL:-info}"
+# Seconds between two writes; another value only in a test
+readonly SAVE_EVERY="${GRAPHS_SAVE_EVERY:-3600}"
+readonly OUTPUT="${GRAPHS_CACHE_DIR}/writeback.out"
+
+stopping=0
+sleeper=""
+# shellcheck disable=SC2329  # called by the trap below
+on_stop() {
+    stopping=1
+    if [[ -n "${sleeper}" ]]; then
+        kill "${sleeper}" 2>/dev/null || true
+    fi
+}
+trap on_stop TERM INT HUP
+
+cd /
+while (( ! stopping )); do
+    sleep "${SAVE_EVERY}" &
+    sleeper=$!
+    wait "${sleeper}" || true
+    sleeper=""
+    (( ! stopping )) || break
+
+    /bin/bash /usr/share/graphs1090/writeback.sh > "${OUTPUT}" 2>&1 &
+    writer=$!
+    # A signal interrupts wait: ask again until the writer is really gone.
+    # (bashio stops a script at a command that fails, hence the "||".)
+    result=0
+    while :; do
+        if wait "${writer}"; then result=0; else result=$?; fi
+        kill -0 "${writer}" 2>/dev/null || break
+    done
+    if (( result != 0 )) && (( ! stopping )); then
+        bashio::log.warning "Graphs: the statistics could not be saved to ${GRAPHS_STORE_DIR}: $(tail -n 1 "${OUTPUT}" 2>/dev/null)"
+    fi
+done
+exit 0

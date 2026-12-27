@@ -1,97 +1,20 @@
 #!/command/with-contenv bashio
 # shellcheck shell=bash
 # ==============================================================================
-# map-feed: copies Beast data into the map decoder, one relay per stream: the
-# decoder of this receiver, and the Beast port and the MLAT results of every
-# extra source. The data only flows towards the map decoder (socat -u).
-#
-# The MLAT results of this receiver are not relayed here: piaware delivers them
-# to the map decoder itself (mlat-results-format, see init-config).
+# map-feed: copies Beast data into the map decoder: the decoder of this
+# receiver, and the Beast port and the MLAT results of every extra source. The
+# relays run as the user nobody from their first line (relay-service).
 # ==============================================================================
 # shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
 source /usr/local/lib/piaware-app/common.sh
 
 bashio::log.level "$(option log_level info)"
+restart_pause map-feed
 
-# Job control gives every relay a process group of its own, so that a stop
-# reaches the socat below it as well
-set -m
-relays=()
-stop_relays() {
-    for pid in "${relays[@]}"; do
-        kill -TERM -- "-${pid}" 2>/dev/null || true
-    done
-    exit 0
-}
-trap stop_relays TERM INT HUP
+APP_LOG_LEVEL="$(option log_level info)"
+RECEIVER_TYPE="$(option receiver_type rtlsdr)"
+EXTERNAL_HOST="$(option external_host)"
+EXTERNAL_PORT="$(option external_port 30005)"
+export APP_LOG_LEVEL RECEIVER_TYPE EXTERNAL_HOST EXTERNAL_PORT
 
-# relay <number> <name> <socat source> <seconds between attempts> [silence limit]
-# A source that is away is reported at once and then every twentieth attempt.
-# The silence limit is only for a decoder: a port with MLAT results can be
-# silent for a long time.
-relay() {
-    local number="$1" name="$2" source="$3" delay="$4" silence="${5:-0}"
-    # Opened by this root shell, so it must not be in a directory others can write to
-    local error_file="/run/piaware-app/map-feed.${number}.err"
-    local attempts=0 started reason limit=()
-    # socat takes "-T 0" as "stop at once", so the option is left out for "no limit"
-    if (( silence > 0 )); then
-        limit=(-T "${silence}")
-    fi
-    while true; do
-        started="$(date +%s)"
-        if s6-setuidgid nobody socat -u "${limit[@]}" \
-            "${source},${BEAST_SOURCE_OPTIONS}" \
-            "TCP:127.0.0.1:${MAP_BEAST_PORT}" 2>"${error_file}"; then
-            reason="connection closed"
-        else
-            reason="$(tail -n 1 "${error_file}" | sed 's/^.* E //')"
-        fi
-        # A connection that lasted counts as a new start
-        if (( $(date +%s) - started >= 60 )); then
-            attempts=0
-        fi
-        if (( attempts % 20 == 0 )); then
-            bashio::log.warning "Map: no data from ${name} (${reason}), retrying every ${delay} seconds"
-        fi
-        attempts=$((attempts + 1))
-        sleep "${delay}"
-    done
-}
-
-number=0
-start_relay() {
-    number=$((number + 1))
-    relay "${number}" "$@" &
-    relays+=("$!")
-}
-
-wait_for_port "${MAP_BEAST_PORT}" 15
-wait_for_port 30005 15
-
-receiver_type="$(option receiver_type rtlsdr)"
-external_host="$(option external_host)"
-external_port="$(option external_port 30005)"
-
-start_relay "this receiver" "TCP:127.0.0.1:30005" 5 "${BEAST_SILENCE_LIMIT}"
-
-added=" "
-while read -r host port mlat_port; do
-    [[ -n "${host}" ]] || continue
-    if [[ "${receiver_type}" == "external" && "${host,,}" == "${external_host,,}" && "${port}" == "${external_port}" ]]; then
-        # Its aircraft already arrive through the decoder of this app
-        bashio::log.info "Map: ${host}:${port} is the receiver of this app; it is not added a second time"
-    elif [[ "${added}" == *" ${host,,}:${port} "* ]]; then
-        bashio::log.info "Map: ${host}:${port} is in the list more than once; it is added once"
-    else
-        added+="${host,,}:${port} "
-        bashio::log.info "Map: adding the aircraft of ${host}:${port}"
-        start_relay "${host}:${port}" "$(socat_source "${host}" "${port}")" 30 "${BEAST_SILENCE_LIMIT}"
-    fi
-    if [[ "${mlat_port}" != "-" ]]; then
-        bashio::log.info "Map: adding the MLAT results of ${host}:${mlat_port}"
-        start_relay "${host}:${mlat_port}" "$(socat_source "${host}" "${mlat_port}")" 30
-    fi
-done < <(extra_sources)
-
-wait
+exec s6-setuidgid nobody /usr/bin/bashio /usr/local/lib/piaware-app/relay-service map
