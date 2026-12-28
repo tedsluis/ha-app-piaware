@@ -62,11 +62,8 @@ row() { awk -v name="$1" '$1 == name' <<<"${table}" | head -n 1; }
 receiver="$(in_app jq -r '.receiver_type // "rtlsdr"' /data/options.json)"
 check "the decoder is in the child profile, enforced" '[[ "$(row decoder)" == *" ${SLUG}//decoder (enforce)" ]]'
 check "the decoder has no capabilities" '[[ "$(row decoder | cut -d" " -f3)" == "0000000000000000" ]]'
-if [[ "${receiver}" == "rtlsdr" ]]; then
-    check "the decoder cannot gain privileges" '[[ "$(row decoder | cut -d" " -f4)" == "1" ]]'
-else
-    check "the decoder is not root (external receiver)" '[[ "$(row decoder | cut -d" " -f2)" != "0" ]]'
-fi
+check "the decoder is not root, with a stick or without" '[[ -n "$(row decoder)" && "$(row decoder | cut -d" " -f2)" != "0" ]]'
+check "the decoder cannot gain privileges" '[[ "$(row decoder | cut -d" " -f4)" == "1" ]]'
 check "the map decoder is in the child profile, enforced" \
     '[[ "$(row mapdecoder)" == *" ${SLUG}//decoder (enforce)" ]]'
 check "the map decoder is not root and has no capabilities" \
@@ -81,8 +78,33 @@ for name in maprelays monitor graphssave; do
     check "${name} is not root and has no capabilities" \
         '[[ -n "$(row "${name}")" && "$(row "${name}" | cut -d" " -f2)" != "0" && "$(row "${name}" | cut -d" " -f3)" == "0000000000000000" ]]'
 done
-# Root outside the service manager (s6): only the decoder, and only with a
-# stick. Looked at twice: the health check of the container runs as root for a
+# Every process that is not root: no capability in use or in reach, and
+# no-new-privileges
+loose="$(in_app bash -c '
+    for d in /proc/[0-9]*; do
+        [[ "$(awk "/^Uid:/{print \$2}" "$d/status" 2>/dev/null)" =~ ^[1-9] ]] || continue
+        if [[ "$(awk "/^CapEff:/{print \$2}" "$d/status")$(awk "/^CapBnd:/{print \$2}" "$d/status")" != "00000000000000000000000000000000" \
+            || "$(awk "/^NoNewPrivs:/{print \$2}" "$d/status")" != "1" ]]; then
+            tr "\0" " " < "$d/cmdline" | cut -c1-60; echo
+        fi
+    done' | grep . | sort -u || true)"
+check "every service is without capabilities and cannot gain privileges${loose:+ (not: ${loose//$'\n'/; })}" '[[ -z "${loose}" ]]'
+check "no program in the image has a setuid or setgid bit" \
+    '[[ -z "$(in_app find / -xdev -type f -perm /6000 2>/dev/null)" ]]'
+# The socket of the Supervisor gives administrator access to Home Assistant
+# without a token. Only root may open it, and no service is root.
+socket=/run/supervisor/api/supervisor.sock
+if in_app test -S "${socket}"; then
+    for user in dump1090 piaware www-data tar1090 graphs1090 nobody; do
+        check "user ${user} cannot open the socket of the Supervisor" \
+            '! in_app /usr/local/lib/piaware-app/as-user "${user}" curl -s -m 5 -o /dev/null --unix-socket "${socket}" http://supervisor/supervisor/ping'
+    done
+    check "the decoder, with the groups it runs with, cannot open the socket of the Supervisor" \
+        '! in_app setpriv --reuid dump1090 --regid nogroup --groups "$(in_app bash -c "source /usr/local/lib/piaware-app/common.sh; usb_groups"),plugdev" curl -s -m 5 -o /dev/null --unix-socket "${socket}" http://supervisor/supervisor/ping'
+else
+    echo "  info  no socket of the Supervisor in this app"
+fi
+# Root outside the service manager (s6): nothing. Looked at twice: the health check of the container runs as root for a
 # moment every half minute.
 root_processes() {
     in_app bash -c '
@@ -94,7 +116,7 @@ root_processes() {
             case "${line}" in
                 "" | s6-* | /package/admin/* | /command/*) ;;
                 /usr/bin/dump1090-fa*/tmp/combined*) echo "${line%% *} (map decoder)" ;;
-                /usr/bin/dump1090-fa*) [[ "$1" == "rtlsdr" ]] || echo "${line%% *}" ;;
+                /usr/bin/dump1090-fa*) echo "${line%% *} (decoder)" ;;
                 *) echo "${line}" | cut -c1-80 ;;
             esac
         done' _ "${receiver}" | sort -u

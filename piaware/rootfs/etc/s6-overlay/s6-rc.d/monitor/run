@@ -18,4 +18,4 @@ else
 fi
 export APP_LOG_LEVEL RECEPTION_HINT
 
-exec s6-setuidgid nobody /usr/bin/bashio /usr/local/lib/piaware-app/monitor
+exec /usr/local/lib/piaware-app/as-user nobody /usr/bin/bashio /usr/local/lib/piaware-app/monitor

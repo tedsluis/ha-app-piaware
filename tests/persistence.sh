@@ -24,7 +24,7 @@ wait_for_log "Using feeder ID 0a1b2c3d-... stored in /data" 90
 wait_for_log "Starting piaware" 60
 [[ "$(stored_id)" == "${TEST_FEEDER_ID}" ]] || fail "stored ID changed"
 [[ -z "$(config_id)" ]] || fail "feeder-id is in piaware.conf without the option"
-app_exec s6-setuidgid piaware cat /data/piaware/feeder_id >/dev/null || fail "piaware cannot read the stored ID"
+app_exec /usr/local/lib/piaware-app/as-user piaware cat /data/piaware/feeder_id >/dev/null || fail "piaware cannot read the stored ID"
 [[ "$(app_exec stat -c '%U %a' /data/piaware)" == "piaware 700" ]] || fail "/data/piaware is not private to piaware"
 
 step "restart of the same container"

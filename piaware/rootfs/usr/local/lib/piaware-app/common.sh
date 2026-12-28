@@ -24,6 +24,7 @@ export GRAPHS_STORE_DIR="/data/graphs1090"
 export GRAPHS_FAILED_MARK="/run/piaware-app/collectd.failed"
 # The pages of the extra receivers: a part of the web server configuration and
 # the list the start page reads, both written at start
+export SUPERVISOR_SOCKET="${SUPERVISOR_SOCKET:-/run/supervisor/api/supervisor.sock}"
 export RECEIVERS_CONF="/run/piaware-app/lighttpd-receivers.conf"
 export RECEIVERS_JSON="/run/piaware-app/receivers.json"
 export WEB_PATH_REGEX='^/([A-Za-z0-9_~-][A-Za-z0-9._~-]*/)*$'
@@ -171,6 +172,17 @@ page_address() {
     esac
     ! is_self "${address}"
 }
+# usb_groups: the numbers of the groups that own the USB device files, with
+# commas between them; nothing when there are none
+usb_groups() {
+    local file
+    for file in /dev/bus/usb/*/*; do
+        if [[ -c "${file}" ]]; then
+            stat -c %g "${file}" 2>/dev/null || true
+        fi
+    done | sort -un | paste -sd, -
+}
+
 # restart_after <service> <seconds>: called by a finish script after a failure.
 # The pause itself is taken by the run script (restart_pause): s6 waits for a
 # finish script, and a stop of the app must never wait for a pause.

@@ -7,23 +7,32 @@
 # stick, its JSON directory and the network. The change of profile has to
 # happen here, before setpriv sets no-new-privileges, because after that the
 # kernel refuses to change profile.
+#
+# The decoder never runs as root. It parses what comes from the air and from
+# the network; as an ordinary user without capabilities it cannot open the
+# socket of the Supervisor, whatever goes wrong in it.
 set -euo pipefail
 
 mode="${1:?mode missing}"
 shift
 
+groups="plugdev"
 case "${mode}" in
     rtlsdr)
-        # The USB device nodes belong to root, so the decoder keeps uid 0, but it
-        # gives up every capability and cannot gain new privileges
-        exec /usr/bin/setpriv --bounding-set -all --inh-caps -all --no-new-privs \
-            /usr/bin/dump1090-fa "$@"
+        # The device files of USB belong to a group that differs per system (on
+        # Home Assistant OS: root, with write access for the group). The run
+        # script looked the groups up and passes them on; this profile cannot
+        # run a program to do so.
+        if [[ "${DECODER_GROUPS:-}" =~ ^[0-9]+(,[0-9]+)*$ ]]; then
+            groups="${DECODER_GROUPS},plugdev"
+        fi
         ;;
-    external | map)
-        exec /command/s6-setuidgid dump1090 /usr/bin/dump1090-fa "$@"
-        ;;
+    external | map) ;;
     *)
         echo "run-decoder: unknown mode '${mode}'" >&2
         exit 64
         ;;
 esac
+unset DECODER_GROUPS
+exec /usr/bin/setpriv --reuid dump1090 --regid nogroup --groups "${groups}" \
+    --bounding-set -all --inh-caps -all --no-new-privs -- /usr/bin/dump1090-fa "$@"

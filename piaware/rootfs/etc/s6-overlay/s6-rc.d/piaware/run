@@ -12,9 +12,9 @@ restart_pause piaware
 bashio::log.info "Starting piaware"
 
 cd /
-exec s6-setuidgid piaware /usr/bin/piaware \
+exec /usr/local/lib/piaware-app/as-user piaware /usr/bin/piaware \
     -p "${STATUS_DIR}/piaware.pid" \
     -plainlog \
     -statusfile "${STATUS_DIR}/status.json" \
     -cachedir "${CACHE_DIR}" \
-    > >(exec s6-setuidgid nobody /usr/local/lib/piaware-app/log-filter) 2>&1
+    > >(exec /usr/local/lib/piaware-app/as-user nobody /usr/local/lib/piaware-app/log-filter) 2>&1

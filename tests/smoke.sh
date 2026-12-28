@@ -237,4 +237,34 @@ stop_app
 code="$("${ENGINE}" inspect -f '{{.State.ExitCode}}' "${APP}")"
 [[ "${code}" == "0" ]] || fail "exit code ${code} after stop"
 
+step "no service can gain rights: no capabilities, no-new-privileges, no setuid program in the image"
+loose="$(loose_processes)"
+[[ -z "${loose}" ]] || fail "a service has a capability or may gain privileges: ${loose}"
+found="$(in_image 'find / -xdev -type f -perm /6000 2>/dev/null')"
+[[ -z "${found}" ]] || fail "programs with a setuid or setgid bit: ${found}"
+
+step "the decoder for a stick is an ordinary user with the groups of the USB device files"
+# A stand-in for dump1090-fa that says who it is
+cat > "${WORK}/whoami.sh" <<'WHO'
+#!/bin/bash
+echo "user=$(id -un) groups=$(id -G | tr ' ' '\n' | sort -n | paste -sd' ' -)"
+echo "nnp=$(awk '/^NoNewPrivs:/ {print $2}' /proc/self/status) caps=$(awk '/^CapEff:/ {print $2}' /proc/self/status)$(awk '/^CapBnd:/ {print $2}' /proc/self/status)"
+echo "passed=${DECODER_GROUPS:-nothing}"
+WHO
+chmod 755 "${WORK}/whoami.sh"
+decoder_as() {
+    "${ENGINE}" run --rm --network none --platform "linux/${ARCH}" -e "DECODER_GROUPS=$1" \
+        -v "${WORK}/whoami.sh:/usr/bin/dump1090-fa:ro,z" \
+        --entrypoint /usr/local/lib/piaware-app/run-decoder "${IMAGE}" "$2" 2>&1 | tr '\n' ' '
+}
+want="nnp=1 caps=00000000000000000000000000000000 passed=nothing "
+out="$(decoder_as 0,44 rtlsdr)"
+[[ "${out}" == "user=dump1090 groups=0 44 46 65534 ${want}" ]] || fail "the decoder with groups 0 and 44 is: ${out}"
+out="$(decoder_as "" rtlsdr)"
+[[ "${out}" == "user=dump1090 groups=46 65534 ${want}" ]] || fail "the decoder without USB device files is: ${out}"
+out="$(decoder_as "0;id" rtlsdr)"
+[[ "${out}" == "user=dump1090 groups=46 65534 ${want}" ]] || fail "the decoder with a wrong list of groups is: ${out}"
+out="$(decoder_as 0 external)"
+[[ "${out}" == "user=dump1090 groups=46 65534 ${want}" ]] || fail "the decoder without a stick is: ${out}"
+
 echo "smoke test passed (${ARCH})"

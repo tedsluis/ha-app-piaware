@@ -12,7 +12,7 @@ readonly EXIT_CODE="${1}"
 readonly SIGNAL="${2:-0}"
 
 # Refuses by itself when the stored database was not read at start-up
-s6-setuidgid graphs1090 /bin/bash /usr/share/graphs1090/writeback.sh >/dev/null 2>&1 || true
+/usr/local/lib/piaware-app/as-user graphs1090 /bin/bash /usr/share/graphs1090/writeback.sh >/dev/null 2>&1 || true
 
 if [[ "${EXIT_CODE}" -eq 0 ]]; then
     exit 0

@@ -15,4 +15,4 @@ bashio::log.info "Starting graphs1090"
 export HOME="${GRAPHS_CACHE_DIR}" XDG_CACHE_HOME="${GRAPHS_CACHE_DIR}"
 
 cd /
-exec s6-setuidgid graphs1090 /bin/bash /usr/share/graphs1090/service-graphs1090.sh 2>&1
+exec /usr/local/lib/piaware-app/as-user graphs1090 /bin/bash /usr/share/graphs1090/service-graphs1090.sh 2>&1

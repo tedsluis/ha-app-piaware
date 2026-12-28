@@ -432,6 +432,14 @@ to make before the update.
 
 ## Known limitations
 
+- The decoder can open every USB device of the machine, not only the stick:
+  Home Assistant gives an app with USB access all of them, and their device
+  files have one group. The decoder is an ordinary user without capabilities
+  in an AppArmor profile of its own, so an error in it reaches no file of the
+  app and not the Supervisor; another USB device it could reach.
+- The app may ask Home Assistant for its location (`homeassistant_api`). That
+  right is as wide as that of an administrator. Only the start script uses
+  it, once; the services cannot.
 - 1090 MHz only: no UAT (978 MHz), no second stick, no bias tee switch.
 - tar1090 runs on dump1090-fa. Its history of several days and its heatmap
   need another decoder (readsb) and are not available; the tracks of the last

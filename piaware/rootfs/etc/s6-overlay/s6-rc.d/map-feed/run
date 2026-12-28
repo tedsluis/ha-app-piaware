@@ -17,4 +17,4 @@ EXTERNAL_HOST="$(option external_host)"
 EXTERNAL_PORT="$(option external_port 30005)"
 export APP_LOG_LEVEL RECEIVER_TYPE EXTERNAL_HOST EXTERNAL_PORT
 
-exec s6-setuidgid nobody /usr/bin/bashio /usr/local/lib/piaware-app/relay-service map
+exec /usr/local/lib/piaware-app/as-user nobody /usr/bin/bashio /usr/local/lib/piaware-app/relay-service map

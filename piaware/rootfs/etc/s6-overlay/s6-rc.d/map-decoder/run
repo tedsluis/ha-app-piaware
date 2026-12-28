@@ -28,4 +28,4 @@ fi
 
 bashio::log.info "Starting the map decoder (dump1090-fa without a receiver)"
 exec /usr/local/lib/piaware-app/run-decoder map "${args[@]}" \
-    > >(exec s6-setuidgid nobody /usr/local/lib/piaware-app/log-filter) 2>&1
+    > >(exec /usr/local/lib/piaware-app/as-user nobody /usr/local/lib/piaware-app/log-filter) 2>&1
