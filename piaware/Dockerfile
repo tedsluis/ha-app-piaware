@@ -30,9 +30,10 @@ ARG MLAT_CLIENT_COMMIT=fe70767be859100176983b948140046b6ecdd34a
 # its master branch, which Renovate moves forward once a month.
 # renovate: datasource=git-refs packageName=https://github.com/wiedehopf/tar1090 branch=master
 ARG TAR1090_COMMIT=dfe4a8def98531b519279e29f910e4ca4df47d16
-# The aircraft database of tar1090: registration and type for the list on the map
-# renovate: datasource=git-refs packageName=https://github.com/wiedehopf/tar1090-db branch=master
-ARG TAR1090_DB_COMMIT=cc884bfa3a58e2b75bb598e7b6d20152c00b94b1
+# The aircraft database of Mictronics: registration and type for the list on the
+# map. A commit of its main branch, which is updated every week.
+# renovate: datasource=git-refs packageName=https://github.com/Mictronics/aircraft-database branch=main
+ARG AIRCRAFT_DB_COMMIT=a473eeefc0f5e68ee5c7e2e17ba705eccb53c5d3
 # graphs1090, the performance graphs; no releases either
 # renovate: datasource=git-refs packageName=https://github.com/wiedehopf/graphs1090 branch=master
 ARG GRAPHS1090_COMMIT=2f9631489b8686773d62037159003ee283465940
@@ -56,40 +57,48 @@ RUN \
     && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
 # ------------------------------------------------------------------------------
-# tar1090, its aircraft database and graphs1090. They have no releases; each is
+# tar1090, the aircraft database and graphs1090. They have no releases; each is
 # fetched as one commit with git, which checks the content against the commit.
 # ------------------------------------------------------------------------------
 FROM base AS sources
 
 ARG TAR1090_COMMIT
-ARG TAR1090_DB_COMMIT
+ARG AIRCRAFT_DB_COMMIT
 ARG GRAPHS1090_COMMIT
 
 # hadolint ignore=DL3008
 RUN \
     apt-get update \
-    && apt-get install -y --no-install-recommends git \
+    && apt-get install -y --no-install-recommends git python3 unzip \
     && rm -rf /var/lib/apt/lists/* \
     && fetch() { \
-        git init --quiet "/src/$1" \
-        && git -C "/src/$1" fetch --quiet --depth 1 "https://github.com/wiedehopf/$1.git" "$2" \
-        && git -C "/src/$1" checkout --quiet FETCH_HEAD \
-        && [ "$(git -C "/src/$1" rev-parse HEAD)" = "$2" ] \
-        && rm -rf "/src/$1/.git"; \
+        git init --quiet "/src/$2" \
+        && git -C "/src/$2" fetch --quiet --depth 1 "https://github.com/$1/$2.git" "$3" \
+        && git -C "/src/$2" checkout --quiet FETCH_HEAD \
+        && [ "$(git -C "/src/$2" rev-parse HEAD)" = "$3" ] \
+        && rm -rf "/src/$2/.git"; \
     } \
-    && fetch tar1090 "${TAR1090_COMMIT}" \
-    && fetch tar1090-db "${TAR1090_DB_COMMIT}" \
-    && fetch graphs1090 "${GRAPHS1090_COMMIT}"
+    && fetch wiedehopf tar1090 "${TAR1090_COMMIT}" \
+    && fetch Mictronics aircraft-database "${AIRCRAFT_DB_COMMIT}" \
+    && fetch wiedehopf graphs1090 "${GRAPHS1090_COMMIT}"
+
+# The aircraft database in the form the map asks for, made from the export of
+# Mictronics alone (see build/aircraft-db.py and decision D40)
+COPY build/aircraft-db.py /usr/local/bin/aircraft-db.py
+RUN \
+    unzip -q /src/aircraft-database/indexedDB_old.zip -d /tmp/old \
+    && unzip -q /src/aircraft-database/indexedDB.zip -d /tmp/new \
+    && python3 /usr/local/bin/aircraft-db.py /tmp/old /tmp/new /src/aircraft-db \
+    && [ -s /src/aircraft-database/LICENSE ] \
+    && cp /src/aircraft-database/LICENSE /src/aircraft-db/LICENSE \
+    && rm -rf /tmp/old /tmp/new
 
 # ------------------------------------------------------------------------------
-# Packages. FlightAware publishes packages for arm64 only, so for amd64 they are
-# built here from the official source. On arm64 this stage only creates an empty
-# /out. One stage with a condition, instead of one stage per architecture, so
-# that every build engine does the same amount of work.
+# Packages. dump1090-fa and piaware are built here from the official source, at
+# pinned commits, for both architectures alike (decision D40).
 # ------------------------------------------------------------------------------
 FROM base AS packages
 
-ARG TARGETARCH
 # The pinned sources, set before the first FROM
 ARG PIAWARE_BUILDER_VERSION
 ARG PIAWARE_BUILDER_COMMIT
@@ -110,72 +119,66 @@ WORKDIR /build
 # hadolint ignore=DL3008,SC2016
 RUN \
     mkdir /out \
-    && if [ "${TARGETARCH}" = "amd64" ]; then \
-        apt-get update \
-        && apt-get install -y --no-install-recommends \
-            build-essential \
-            debhelper \
-            devscripts \
-            git \
-            patch \
-            wget \
-        && rm -rf /var/lib/apt/lists/* \
-        # check-pin <directory> <commit>: the checkout must be exactly this commit
-        && printf '%s\n' '#!/bin/sh' \
-            'found="$(git -C "/build/$1" rev-parse HEAD)"' \
-            '[ "${found}" = "$2" ] && exit 0' \
-            'echo "PIN MISMATCH: $1 is at commit ${found}, the Dockerfile expects $2. Run tests/update-pins.sh." >&2' \
-            'exit 1' > /build/check-pin \
-        # check-version <repository> <version>: piaware_builder must use this tag
-        && printf '%s\n' '#!/bin/sh' \
-            'grep -q "/$1.git v$2 " /build/piaware_builder/sensible-build.sh && exit 0' \
-            'echo "VERSION MISMATCH: piaware_builder does not build $1 v$2. Run tests/update-pins.sh." >&2' \
-            'exit 1' > /build/check-version \
-        && chmod 755 /build/check-pin /build/check-version; \
-    fi
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential \
+        debhelper \
+        devscripts \
+        git \
+        patch \
+        wget \
+    && rm -rf /var/lib/apt/lists/* \
+    # check-pin <directory> <commit>: the checkout must be exactly this commit
+    && printf '%s\n' '#!/bin/sh' \
+        'found="$(git -C "/build/$1" rev-parse HEAD)"' \
+        '[ "${found}" = "$2" ] && exit 0' \
+        'echo "PIN MISMATCH: $1 is at commit ${found}, the Dockerfile expects $2. Run tests/update-pins.sh." >&2' \
+        'exit 1' > /build/check-pin \
+    # check-version <repository> <version>: piaware_builder must use this tag
+    && printf '%s\n' '#!/bin/sh' \
+        'grep -q "/$1.git v$2 " /build/piaware_builder/sensible-build.sh && exit 0' \
+        'echo "VERSION MISMATCH: piaware_builder does not build $1 v$2. Run tests/update-pins.sh." >&2' \
+        'exit 1' > /build/check-version \
+    && chmod 755 /build/check-pin /build/check-version
 
 # dump1090-fa, with RTL-SDR support only
 # hadolint ignore=DL3003
 RUN \
-    if [ "${TARGETARCH}" = "amd64" ]; then \
-        git clone --quiet --depth 1 --branch "v${DUMP1090_VERSION}" \
-            https://github.com/flightaware/dump1090.git dump1090 \
-        && /build/check-pin dump1090 "${DUMP1090_COMMIT}" \
-        && dump1090/prepare-build.sh trixie /build/package-dump1090 \
-        && cd /build/package-dump1090 \
-        && export DEB_BUILD_PROFILES="custom rtlsdr" \
-        && apt-get update \
-        && apt-get build-dep -y --no-install-recommends . \
-        && dpkg-buildpackage -b --no-sign \
-        && cp /build/dump1090-fa_*.deb /out/ \
-        && rm -rf /var/lib/apt/lists/*; \
-    fi
+    git clone --quiet --depth 1 --branch "v${DUMP1090_VERSION}" \
+        https://github.com/flightaware/dump1090.git dump1090 \
+    && /build/check-pin dump1090 "${DUMP1090_COMMIT}" \
+    && dump1090/prepare-build.sh trixie /build/package-dump1090 \
+    && cd /build/package-dump1090 \
+    && export DEB_BUILD_PROFILES="custom rtlsdr" \
+    && apt-get update \
+    && apt-get build-dep -y --no-install-recommends . \
+    && dpkg-buildpackage -b --no-sign \
+    && cp /build/dump1090-fa_*.deb /out/ \
+    && rm -rf /var/lib/apt/lists/*
 
 # piaware, with the pinned tcllauncher and mlat-client
 # hadolint ignore=DL3003
 RUN \
-    if [ "${TARGETARCH}" = "amd64" ]; then \
-        git clone --quiet --depth 1 --branch "v${PIAWARE_BUILDER_VERSION}" \
-            https://github.com/flightaware/piaware_builder.git piaware_builder \
-        && /build/check-pin piaware_builder "${PIAWARE_BUILDER_COMMIT}" \
-        && /build/check-version piaware "${PIAWARE_VERSION}" \
-        && /build/check-version dump1090 "${DUMP1090_VERSION}" \
-        && /build/check-version dump978 "${DUMP978_VERSION}" \
-        && /build/check-version tcllauncher "${TCLLAUNCHER_VERSION}" \
-        && /build/check-version mlat-client "${MLAT_CLIENT_VERSION}" \
-        && piaware_builder/sensible-build.sh trixie /build/package-piaware \
-        && /build/check-pin package-piaware/piaware "${PIAWARE_COMMIT}" \
-        && /build/check-pin package-piaware/dump1090 "${DUMP1090_COMMIT}" \
-        && /build/check-pin package-piaware/dump978 "${DUMP978_COMMIT}" \
-        && /build/check-pin package-piaware/tcllauncher "${TCLLAUNCHER_COMMIT}" \
-        && /build/check-pin package-piaware/mlat-client "${MLAT_CLIENT_COMMIT}" \
-        && cd /build/package-piaware \
-        && apt-get update \
-        && apt-get build-dep -y --no-install-recommends . \
-        && dpkg-buildpackage -b --no-sign \
-        && cp /build/piaware_*.deb /out/ \
-        && rm -rf /var/lib/apt/lists/*; \
-    fi
+    git clone --quiet --depth 1 --branch "v${PIAWARE_BUILDER_VERSION}" \
+        https://github.com/flightaware/piaware_builder.git piaware_builder \
+    && /build/check-pin piaware_builder "${PIAWARE_BUILDER_COMMIT}" \
+    && /build/check-version piaware "${PIAWARE_VERSION}" \
+    && /build/check-version dump1090 "${DUMP1090_VERSION}" \
+    && /build/check-version dump978 "${DUMP978_VERSION}" \
+    && /build/check-version tcllauncher "${TCLLAUNCHER_VERSION}" \
+    && /build/check-version mlat-client "${MLAT_CLIENT_VERSION}" \
+    && piaware_builder/sensible-build.sh trixie /build/package-piaware \
+    && /build/check-pin package-piaware/piaware "${PIAWARE_COMMIT}" \
+    && /build/check-pin package-piaware/dump1090 "${DUMP1090_COMMIT}" \
+    && /build/check-pin package-piaware/dump978 "${DUMP978_COMMIT}" \
+    && /build/check-pin package-piaware/tcllauncher "${TCLLAUNCHER_COMMIT}" \
+    && /build/check-pin package-piaware/mlat-client "${MLAT_CLIENT_COMMIT}" \
+    && cd /build/package-piaware \
+    && apt-get update \
+    && apt-get build-dep -y --no-install-recommends . \
+    && dpkg-buildpackage -b --no-sign \
+    && cp /build/piaware_*.deb /out/ \
+    && rm -rf /var/lib/apt/lists/*
 
 # ------------------------------------------------------------------------------
 # Runtime image
@@ -184,39 +187,34 @@ FROM base
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-ARG TARGETARCH
+# For the notices in files that this build changes
+ARG APP_SOURCE=https://github.com/tedsluis/ha-app-piaware
+ARG APP_CHANGED=2026
+
+# The pinned sources, set before the first FROM; written to SOURCES.txt below
+ARG PIAWARE_BUILDER_VERSION
+ARG PIAWARE_BUILDER_COMMIT
 ARG PIAWARE_VERSION
+ARG PIAWARE_COMMIT
 ARG DUMP1090_VERSION
+ARG DUMP1090_COMMIT
+ARG DUMP978_VERSION
+ARG DUMP978_COMMIT
+ARG TCLLAUNCHER_VERSION
+ARG TCLLAUNCHER_COMMIT
+ARG MLAT_CLIENT_VERSION
+ARG MLAT_CLIENT_COMMIT
 ARG TAR1090_COMMIT
-ARG TAR1090_DB_COMMIT
+ARG AIRCRAFT_DB_COMMIT
 ARG GRAPHS1090_COMMIT
-ARG FLIGHTAWARE_APT_REPOSITORY_VERSION=1.3
-ARG FLIGHTAWARE_APT_REPOSITORY_SHA256=20bdb73536845d9d95bc4659973e7ed07bc0fbdda7491045b82a66d5361046cc
-ARG FLIGHTAWARE_APT_URL=https://www.flightaware.com/adsb/piaware/files/packages
 
 # hadolint ignore=DL3008
 RUN \
     --mount=type=bind,from=packages,source=/out,target=/debs \
     apt-get update \
-    && case "${TARGETARCH}" in \
-        arm64) \
-            curl -sSLf -o /tmp/fa-repo.deb \
-                "${FLIGHTAWARE_APT_URL}/pool/piaware/f/flightaware-apt-repository/flightaware-apt-repository_${FLIGHTAWARE_APT_REPOSITORY_VERSION}_all.deb" \
-            && echo "${FLIGHTAWARE_APT_REPOSITORY_SHA256}  /tmp/fa-repo.deb" | sha256sum -c - \
-            && apt-get install -y --no-install-recommends /tmp/fa-repo.deb \
-            && rm /tmp/fa-repo.deb \
-            && apt-get update \
-            && apt-get install -y --no-install-recommends \
-                "dump1090-fa=${DUMP1090_VERSION}" \
-                "piaware=${PIAWARE_VERSION}" \
-            ;; \
-        amd64) \
-            apt-get install -y --no-install-recommends \
-                /debs/dump1090-fa_*.deb \
-                /debs/piaware_*.deb \
-            ;; \
-        *) echo "Unsupported TARGETARCH: ${TARGETARCH}" && exit 1 ;; \
-    esac \
+    && apt-get install -y --no-install-recommends \
+        /debs/dump1090-fa_*.deb \
+        /debs/piaware_*.deb \
     # procps: tar1090.sh and graphs1090 stop their helpers with pkill
     # collectd-core, rrdtool and a font: the graphs. The Python plugin of
     # collectd needs libpython, which collectd-core only suggests
@@ -240,6 +238,11 @@ RUN \
     && [ "$(grep -c '<meta charset="utf-8"/>' /usr/share/skyaware/html/index.html)" = "1" ] \
     && sed -i 's|<meta charset="utf-8"/>|&<meta name="referrer" content="strict-origin-when-cross-origin"/>|' \
         /usr/share/skyaware/html/index.html \
+    # Both files are changed from what FlightAware published; they say so
+    && printf '\n%s\n' "// Modified for the Home Assistant app ${APP_SOURCE} (${APP_CHANGED}): status.json is requested with a relative address." \
+        >> /usr/share/skyaware/html/script.js \
+    && printf '\n%s\n' "<!-- Modified for the Home Assistant app ${APP_SOURCE} (${APP_CHANGED}): a referrer policy was added. -->" \
+        >> /usr/share/skyaware/html/index.html \
     && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
 # tar1090: the page and the script that keeps the recent history
@@ -256,26 +259,31 @@ RUN \
     # the page must not ask for anything by an absolute path, which breaks behind ingress
     && ! grep -En "(src|href)=\"/[A-Za-z0-9]" /usr/local/share/tar1090/html/index.html \
     && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin tar1090 \
-    # The aircraft database: compressed files in a folder named after its
-    # commit, so that a browser never mixes two versions
-    && [ -s /src/tar1090-db/db/ranges.js ] \
-    && cp -R /src/tar1090-db/db "/usr/local/share/tar1090/html/db-${TAR1090_DB_COMMIT:0:8}" \
+    # The aircraft database: compressed files in a folder named after the
+    # commit of the export, so that a browser never mixes two versions
+    && [ -s /src/aircraft-db/A.js ] && [ -s /src/aircraft-db/LICENSE ] \
+    && cp -R /src/aircraft-db "/usr/local/share/tar1090/html/db-${AIRCRAFT_DB_COMMIT:0:8}" \
     # Where the database comes from, kept with the database itself
     && printf '%s\n' \
-        "Aircraft database for tar1090" \
-        "Source: https://github.com/wiedehopf/tar1090-db commit ${TAR1090_DB_COMMIT}" \
-        "That repository states no licence. According to its maintainer the database is" \
-        "mostly based on the Mictronics aircraft database:" \
-        "  https://www.mictronics.de/aircraft-database/" \
-        "  https://github.com/Mictronics/aircraft-database" \
-        "which is made available under the Open Data Commons Attribution License 1.0:" \
+        "Aircraft database for the tar1090 map" \
+        "" \
+        "Contains information from the Mictronics aircraft database, which is made" \
+        "available under the Open Data Commons Attribution License (ODC-By); the text of" \
+        "that licence is the file LICENSE in this folder." \
+        "  https://github.com/Mictronics/aircraft-database commit ${AIRCRAFT_DB_COMMIT}" \
         "  https://opendatacommons.org/licenses/by/1-0/" \
-        "Its build script also takes data from ADS-B Exchange, a list of type names" \
-        "(chrisglobe) and OurAirports. The files are used as published, unchanged." \
-        > "/usr/local/share/tar1090/html/db-${TAR1090_DB_COMMIT:0:8}/SOURCE-AND-LICENCE.txt" \
+        "" \
+        "Made from the files indexedDB_old.zip and indexedDB.zip of that commit by" \
+        "build/aircraft-db.py of ${APP_SOURCE}: the same records in the" \
+        "file layout that tar1090 reads. Nothing was added from any other source;" \
+        "ranges.js and airport-coords.js are empty." \
+        > "/usr/local/share/tar1090/html/db-${AIRCRAFT_DB_COMMIT:0:8}/SOURCE-AND-LICENCE.txt" \
     && [ "$(grep -c 'let databaseFolder = "db2";' /usr/local/share/tar1090/html/index.html)" = "1" ] \
-    && sed -i "s|let databaseFolder = \"db2\";|let databaseFolder = \"db-${TAR1090_DB_COMMIT:0:8}\";|" \
-        /usr/local/share/tar1090/html/index.html
+    && sed -i "s|let databaseFolder = \"db2\";|let databaseFolder = \"db-${AIRCRAFT_DB_COMMIT:0:8}\";|" \
+        /usr/local/share/tar1090/html/index.html \
+    # The page is changed from what tar1090 published; it says so
+    && printf '\n%s\n' "<!-- Modified for the Home Assistant app ${APP_SOURCE} (${APP_CHANGED}): a referrer policy was added and the folder of the aircraft database was set. -->" \
+        >> /usr/local/share/tar1090/html/index.html
 
 # graphs1090: collectd stores the statistics of the receiving decoder and of the
 # system, a script draws them. Its scripts expect fixed paths:
@@ -343,6 +351,52 @@ RUN \
 # user themselves, each with no-new-privileges.
 RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
     && [ -z "$(find / -xdev -type f -perm /6000)" ]
+
+# Where the source of everything in this image is, by exact commit
+RUN \
+    mkdir -p /usr/share/doc/piaware-app \
+    && printf '%s\n' \
+        "Sources of the software in this image" \
+        "" \
+        "The recipe of the image is piaware/Dockerfile in ${APP_SOURCE}," \
+        "at the tag of this version. It builds the following from source, each at" \
+        "exactly this commit:" \
+        "" \
+        "piaware ${PIAWARE_VERSION} (BSD-2-Clause)" \
+        "  https://github.com/flightaware/piaware commit ${PIAWARE_COMMIT}" \
+        "  built with https://github.com/flightaware/piaware_builder commit ${PIAWARE_BUILDER_COMMIT}" \
+        "dump1090-fa ${DUMP1090_VERSION} with SkyAware (GPL-2.0-or-later, parts BSD-3-Clause)" \
+        "  https://github.com/flightaware/dump1090 commit ${DUMP1090_COMMIT}" \
+        "faup978 of dump978 ${DUMP978_VERSION}, inside the piaware package (BSD-2-Clause)" \
+        "  https://github.com/flightaware/dump978 commit ${DUMP978_COMMIT}" \
+        "mlat-client ${MLAT_CLIENT_VERSION}, inside the piaware package (GPL-3.0-or-later)" \
+        "  https://github.com/mutability/mlat-client commit ${MLAT_CLIENT_COMMIT}" \
+        "tcllauncher ${TCLLAUNCHER_VERSION}, inside the piaware package (BSD-3-Clause)" \
+        "  https://github.com/flightaware/tcllauncher commit ${TCLLAUNCHER_COMMIT}" \
+        "tar1090 (GPL-2.0-or-later; bundled libraries under their own licences)" \
+        "  https://github.com/wiedehopf/tar1090 commit ${TAR1090_COMMIT}" \
+        "graphs1090 (MIT)" \
+        "  https://github.com/wiedehopf/graphs1090 commit ${GRAPHS1090_COMMIT}" \
+        "Aircraft database (ODC-By)" \
+        "  https://github.com/Mictronics/aircraft-database commit ${AIRCRAFT_DB_COMMIT}" \
+        "" \
+        "Three files are changed by the build and say so in their last line:" \
+        "/usr/share/skyaware/html/script.js, /usr/share/skyaware/html/index.html and" \
+        "/usr/local/share/tar1090/html/index.html. The changes are the sed commands in" \
+        "the Dockerfile." \
+        "" \
+        "Everything else is a Debian 13 (trixie) package or comes with the base image" \
+        "(https://github.com/home-assistant/docker-base). The packages with their" \
+        "versions are listed in the files packages-amd64.txt and packages-aarch64.txt" \
+        "of the release of this version; the source of each is available with" \
+        "'apt-get source <package>=<version>' and at https://snapshot.debian.org." \
+        "The licence of each package is /usr/share/doc/<package>/copyright." \
+        "" \
+        "Should any of these addresses no longer give the source of a program under" \
+        "the GPL in this image, open an issue at ${APP_SOURCE}/issues" \
+        "and the maintainer will provide it. This offer holds for three years after" \
+        "the release of this version." \
+        > /usr/share/doc/piaware-app/SOURCES.txt
 
 # Services, scripts and configuration
 COPY rootfs /

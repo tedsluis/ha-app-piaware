@@ -445,8 +445,12 @@ to make before the update.
   need another decoder (readsb) and are not available; the tracks of the last
   hours are, and they start again when the app restarts.
 - Aircraft types and registrations on the tar1090 map come from a database in
-  the image. It is as old as the version of the app; new aircraft show up
-  without type until an update.
+  the image, made from the Mictronics aircraft database alone. It is as old as
+  the version of the app; new aircraft show up without type until an update.
+  It knows fewer aircraft than the database tar1090 normally uses, mostly in
+  the United States, and no markings for aircraft that asked not to be shown
+  (LADD, PIA). "Jump to Airport" by airport code does not work; coordinates
+  do. Military aircraft are marked only when the database marks them.
 - The tabs of another receiver show the map and the graphs page of this app
   with the data of that receiver, not its own pages.
 - The graphs have no settings: units (nautical miles, Celsius) and colours are
@@ -511,7 +515,7 @@ software of others, unchanged except where noted:
 | tcllauncher 1.10 (in piaware) | BSD-3-Clause | <https://github.com/flightaware/tcllauncher> |
 | rtl-sdr and librtlsdr | GPL-2.0-or-later | Debian package `rtl-sdr` |
 | tar1090 (a commit of its master branch, see the `Dockerfile`) | GPL-2.0-or-later, bundled libraries under their own licences | <https://github.com/wiedehopf/tar1090> |
-| tar1090-db (a commit, see the `Dockerfile`): the aircraft database for tar1090 | no licence stated in its repository. Mainly the Mictronics aircraft database, which is published under the Open Data Commons Attribution License 1.0; its build script also takes data from ADS-B Exchange, a list of type names (chrisglobe) and OurAirports | <https://github.com/wiedehopf/tar1090-db>, <https://github.com/Mictronics/aircraft-database>, <https://opendatacommons.org/licenses/by/1-0/> |
+| Aircraft database for tar1090 (a commit, see the `Dockerfile`) | Open Data Commons Attribution License. Contains information from the [Mictronics aircraft database](https://github.com/Mictronics/aircraft-database), which is made available under the [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/); converted to the file layout of tar1090 by `build/aircraft-db.py`, nothing added | <https://github.com/Mictronics/aircraft-database> |
 | graphs1090 (a commit of its master branch, see the `Dockerfile`) | MIT | <https://github.com/wiedehopf/graphs1090> |
 | collectd, rrdtool | GPL-2.0, GPL-2.0-or-later | Debian packages `collectd-core`, `rrdtool` |
 | DejaVu fonts | Bitstream Vera licence | Debian package `fonts-dejavu-core` |
@@ -524,14 +528,24 @@ software of others, unchanged except where noted:
 The licence texts are in the image under `/usr/share/doc/<package>/copyright`;
 those of tar1090 and graphs1090 are `/usr/local/share/tar1090/LICENSE` and
 `/usr/local/share/graphs1090/LICENSE`. The folder of the aircraft database
-holds `SOURCE-AND-LICENCE.txt` with its sources.
+holds `SOURCE-AND-LICENCE.txt` with its source and `LICENSE` with the text of
+its licence.
 
-On aarch64 the FlightAware packages come from FlightAware's own package
-repository; on amd64 they are built from the same source tags by
-`piaware_builder`. The build makes two changes to SkyAware: `status.json` is
+The exact commit of every source is in the image as
+`/usr/share/doc/piaware-app/SOURCES.txt` and, with the list of Debian packages
+of each architecture, attached to the
+[release](https://github.com/tedsluis/ha-app-piaware/releases) of each version.
+If one of those addresses no longer gives the source of a program under the
+GPL in the image, open an issue and the maintainer will provide it, up to
+three years after the release of that version.
+
+The FlightAware software is built from source by `piaware_builder`, at the
+same pinned commits on aarch64 and amd64; both images hold the same Debian
+packages. The build makes two changes to SkyAware: `status.json` is
 requested with a relative address, and the page sends a referrer to the map
 tile servers. tar1090 gets that same referrer setting and the folder name of
-the aircraft database, and is otherwise unchanged. A bitstream for the bladeRF
+the aircraft database, and is otherwise unchanged. The three changed files say
+so in their last line. A bitstream for the bladeRF
 radio that comes with dump1090-fa is removed. All of this is in the `Dockerfile` in this repository, which is the
 complete recipe for the image.
 

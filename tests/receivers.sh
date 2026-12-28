@@ -111,7 +111,7 @@ code="$(http_code "${INGRESS_IP}" "${INGRESS}/receiver/1/graphs1090/graphs/dump1
 # The files of the map of the app itself, also under the path of a receiver
 # shellcheck disable=SC2016  # expanded inside the container
 db="$(in_image 'basename "$(ls -d /usr/local/share/tar1090/html/db-*)"')"
-headers="$(header "${INGRESS}/receiver/1/tar1090/${db}/icao_aircraft_types.js")"
+headers="$(header "${INGRESS}/receiver/1/tar1090/${db}/icao_aircraft_types2.js")"
 grep -qi '^content-encoding: gzip$' <<<"${headers}" || fail "the aircraft database under receiver/1/ is not sent as gzip: ${headers}"
 
 step "nothing but data is passed on"

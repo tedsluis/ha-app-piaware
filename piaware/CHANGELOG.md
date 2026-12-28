@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.14.0
+
+Build and licences. Existing installations need no action.
+
+**Changed behaviour**
+
+- The aircraft database of the map is now made from the Mictronics aircraft
+  database alone, which has a clear licence. It knows fewer aircraft than
+  before (about 458,000 instead of 651,000; the difference is mostly in the
+  United States), has no LADD and PIA markings, and "Jump to Airport" by
+  airport code no longer works.
+- On aarch64 the FlightAware software is now built from source, as it already
+  was on amd64. Both images hold the same packages.
+- The logo no longer carries the word "PiAware".
+
+**Also**
+
+- The image holds a list of the exact source of everything in it
+  (`/usr/share/doc/piaware-app/SOURCES.txt`); the same list is attached to
+  each release. The three files that the build changes say so.
+
 ## 0.13.0
 
 Hardening. Existing installations need no action and nothing looks different.

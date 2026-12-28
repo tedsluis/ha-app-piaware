@@ -276,9 +276,14 @@ jobs:
           image="$(sed -n 's/^image: *//p' "${APP}/config.yaml" | tr -d '"')"
           tests/packages.sh "${image}:${VERSION}" amd64 > packages-amd64.txt
           tests/packages.sh "${image}:${VERSION}" arm64 > packages-aarch64.txt
+          # Where the source of everything in the image is, by commit
+          container="$(podman create "${image}:${VERSION}")"
+          podman cp "${container}:/usr/share/doc/piaware-app/SOURCES.txt" SOURCES.txt
+          podman rm "${container}" > /dev/null
+          test -s SOURCES.txt
           if gh release view "${TAG}" > /dev/null 2>&1; then
             echo "Release ${TAG} already exists"
           else
             gh release create "${TAG}" --title "${TAG}" --notes-file notes.md --verify-tag \
-              packages-amd64.txt packages-aarch64.txt
+              packages-amd64.txt packages-aarch64.txt SOURCES.txt
           fi
