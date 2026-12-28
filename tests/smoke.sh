@@ -43,11 +43,75 @@ step "no init scripts that piaware could call"
 out="$(in_image 'ls /etc/init.d/ | grep -E "^(dump1090|skyaware978|piaware)" || true')"
 [[ -z "${out}" ]] || fail "found init scripts: ${out}"
 
-step "the aircraft database states its sources; no bitstream of another radio"
+step "the aircraft database: from Mictronics alone, with its licence, and the map can read it"
 out="$(in_image "cat /usr/local/share/tar1090/html/db-*/SOURCE-AND-LICENCE.txt; ls -d /usr/share/dump1090-fa/bladerf 2>&1 || true")"
-[[ "${out}" == *"tar1090-db commit "* && "${out}" == *"Open Data Commons Attribution License"* ]] \
+[[ "${out}" == *"Mictronics/aircraft-database commit "* && "${out}" == *"Open Data Commons Attribution License"* \
+    && "${out}" == *"Nothing was added from any other source"* ]] \
     || fail "the aircraft database has no file with its sources: ${out}"
 [[ "${out}" == *"No such file"* ]] || fail "the bladeRF bitstream is still in the image"
+# The page asks for <first hex digit>.js and follows "children"; done here for
+# one address of each first digit that the database knows
+# shellcheck disable=SC2016  # expanded inside the container
+out="$(in_image '
+    cd /usr/local/share/tar1090/html/db-* || exit 1
+    head -n 1 LICENSE
+    total=0
+    for digit in 0 1 2 3 4 5 6 7 8 9 A B C D E F; do
+        [[ -s "${digit}.js" ]] || { echo "missing ${digit}.js"; continue; }
+        file="${digit}"
+        while child="$(gzip -dc "${file}.js" | jq -r ".children // [] | .[0] // empty")" && [[ -n "${child}" ]] \
+            && [[ "$(gzip -dc "${file}.js" | jq "del(.children) | length")" == "0" ]]; do
+            file="${child}"
+        done
+        gzip -dc "${file}.js" | jq -e "del(.children) | to_entries | (length == 0) or (.[0].value | length == 4)" >/dev/null \
+            || echo "wrong records in ${file}.js"
+    done
+    for file in [0-9A-F]*.js; do
+        total=$(( total + $(gzip -dc "${file}" | jq "del(.children) | length") ))
+    done
+    echo "aircraft=${total}"
+    gzip -dc 4.js 48.js 2>/dev/null | jq -s -c "add | del(.children) | to_entries | map(select(.value[0] != null and (.value[0] | startswith(\"PH-\")))) | length > 100"
+    for file in icao_aircraft_types2 operators regIcao ranges airport-coords; do
+        gzip -dc "${file}.js" | jq -e "type == \"object\"" >/dev/null || echo "wrong file ${file}.js"
+    done
+    gzip -dc icao_aircraft_types2.js | jq -c ".B738"')"
+[[ "${out}" == "# ODC Attribution License (ODC-By)"* ]] || fail "the licence of the aircraft database is not in its folder: ${out}"
+[[ "${out}" != *"missing "* && "${out}" != *"wrong "* ]] || fail "the aircraft database is not complete: ${out}"
+count="$(sed -n 's/^aircraft=//p' <<<"${out}")"
+(( count > 400000 )) || fail "the aircraft database holds ${count} aircraft"
+[[ "${out}" == *$'\ntrue\n'* ]] || fail "the aircraft database knows no Dutch registrations: ${out}"
+[[ "${out}" == *'"L2J","M"]'* ]] || fail "the type list does not know the Boeing 737-800: ${out}"
+echo "${count} aircraft"
+
+step "licences and sources are in the image"
+# shellcheck disable=SC2016  # expanded inside the container
+out="$(in_image '
+    for file in /usr/share/doc/piaware-app/SOURCES.txt /usr/local/share/tar1090/LICENSE \
+        /usr/local/share/graphs1090/LICENSE /usr/share/doc/piaware/copyright \
+        /usr/share/doc/dump1090-fa/copyright /usr/share/doc/lighttpd/copyright \
+        /usr/share/doc/collectd-core/copyright /usr/share/doc/rrdtool/copyright \
+        /usr/share/doc/socat/copyright /usr/share/doc/rtl-sdr/copyright \
+        /usr/share/doc/fonts-dejavu-core/copyright /usr/share/doc/procps/copyright; do
+        [[ -s "${file}" ]] || echo "missing ${file}"
+    done
+    for package in $(dpkg-query -W -f "\${Package}\n"); do
+        [[ -s "/usr/share/doc/${package}/copyright" ]] || echo "no-copyright ${package}"
+    done
+    grep -c "commit [0-9a-f]\{40\}$" /usr/share/doc/piaware-app/SOURCES.txt
+    tail -n 1 /usr/share/skyaware/html/script.js /usr/share/skyaware/html/index.html \
+        /usr/local/share/tar1090/html/index.html | grep -c "Modified for the Home Assistant app"
+    ls /etc/apt/sources.list.d/ | grep -i flightaware || true')"
+[[ "${out}" != *"missing "* ]] || fail "a licence or the list of sources is missing: ${out}"
+[[ "${out}" != *"no-copyright "* ]] || fail "a package without a copyright file: ${out}"
+[[ "$(tail -n 2 <<<"${out}" | tr '\n' ' ')" == "9 3 " ]] \
+    || fail "the list of sources must name nine commits, three changed files must say so, no package source of FlightAware: ${out}"
+
+step "the same packages on both architectures"
+# One list for amd64 and arm64: tests/fixtures/packages.txt. Update it with
+#   podman run --rm --entrypoint dpkg-query <image> -W -f '${Package}\n' | sort -u
+# shellcheck disable=SC2016  # expanded inside the container
+out="$(in_image 'dpkg-query -W -f "\${Package}\n" | sort -u' | diff "$(dirname "$0")/fixtures/packages.txt" - || true)"
+[[ -z "${out}" ]] || fail "the packages differ from tests/fixtures/packages.txt (< expected, > found): ${out}"
 
 step "the log filter hides feeder IDs and positions"
 out="$(in_image "printf '%s\n' 'my feeder ID is ${TEST_FEEDER_ID}' \
@@ -178,10 +242,16 @@ body="$(http_body "${INGRESS_IP}" "http://${APP_IP}:8080/status.json")"
 jq -e '.piaware and .radio' <<<"${body}" >/dev/null || fail "status.json via ingress: ${body}"
 # The same through the web server: a status file with the ID of an unclaimed
 # feeder, fetched at once on both paths of port 8081 (piaware rewrites the file)
-out="$(app_exec bash -c "
-    echo '{\"unclaimed_feeder_id\": \"${OTHER_FEEDER_ID}\", \"piaware\": {\"status\": \"green\"}}' > /tmp/piaware/status.json
-    curl -s -m 5 http://127.0.0.1:8081/status.json; echo; curl -s -m 5 http://127.0.0.1:8081/skyaware/status.json; echo
-    echo \"file: \$(cat /tmp/piaware/status.json)\"")"
+# piaware writes the file again every five seconds; a round in which it did so
+# proves nothing and is repeated
+for _ in 1 2 3 4 5 6; do
+    out="$(app_exec bash -c "
+        echo '{\"unclaimed_feeder_id\": \"${OTHER_FEEDER_ID}\", \"piaware\": {\"status\": \"green\"}}' > /tmp/piaware/status.json
+        curl -s -m 5 http://127.0.0.1:8081/status.json; echo; curl -s -m 5 http://127.0.0.1:8081/skyaware/status.json; echo
+        echo \"file: \$(cat /tmp/piaware/status.json)\"")"
+    [[ "${out}" == *"file: "*"${OTHER_FEEDER_ID}"* ]] && break
+    sleep 1.3
+done
 [[ "${out}" == *"file: "*"${OTHER_FEEDER_ID}"* ]] || fail "the status file was rewritten during the check: ${out}"
 [[ "$(grep -c '"piaware"' <<<"${out%%file: *}")" == "2" ]] || fail "status.json on 8081: ${out}"
 [[ "${out%%file: *}" != *"unclaimed_feeder_id"* && "${out%%file: *}" != *"${OTHER_FEEDER_ID}"* ]] \

@@ -24,6 +24,8 @@ FlightAware apt repository carries both.
 | amd64 | Builder stage from FlightAware source (`piaware_builder`, `dump1090`, tag `v11.1`) | The apt repository only has `armhf` and `arm64` |
 
 The route is chosen on `TARGETARCH`. No third-party packages or images.
+
+Replaced by D40 (0.14.0): both architectures are built from source.
 Consequence: the two architectures are not byte-identical builds of the same packages. The
 smoke tests run on both; hardware tests only on aarch64.
 
@@ -283,7 +285,7 @@ cannot bump the app version or write the changelog; the pull request says so.
 
 Not managed by Renovate (corrected 2026-12-27; this text said otherwise before):
 tcllauncher and mlat-client, which piaware_builder chooses and `tests/update-pins.sh`
-sets; the package of FlightAware's apt repository on aarch64; the Debian packages; the
+sets; until 0.13.0 the package of FlightAware's apt repository on aarch64; the Debian packages; the
 JavaScript libraries inside tar1090, SkyAware and graphs1090. The Debian packages are
 covered by D36.
 
@@ -485,7 +487,10 @@ written under a temporary name and renamed. A backup made while the app runs the
 holds a consistent copy, at most an hour old. A cold backup would stop the feed for the
 duration of every backup to gain that hour.
 
-## D32. The aircraft database of tar1090 — decided (2026-12-26)
+## D32. The aircraft database of tar1090 — decided (2026-12-26), replaced by D40
+
+Replaced in 0.14.0: the database is now made from the Mictronics export alone (D40).
+What follows is the decision as it stood until then.
 
 Approved by the owner (B5). `tar1090-db` is pinned to a commit and copied into the
 tar1090 page as `db-<commit>`; the files are stored compressed and served with
@@ -861,4 +866,46 @@ takes 5 seconds; the graphs record the same series as the running app.
 Only the start script, as root, can use it; no service can reach the socket or the token.
 Without it the position would come from the options or from FlightAware only. The
 remaining risk is in `DOCS.md`.
+
+## D40. One build route, an aircraft database with a licence, sources by commit — decided (2026-12-28)
+
+Approved by the owner (review findings BUILD-003, LIC-001, LIC-002 and LIC-003).
+
+**Both architectures from source.** Until 0.13.0 the aarch64 image took `piaware` and
+`dump1090-fa` from FlightAware's package repository. That repository offers one version
+per package, so an older version of the app could not be built again; its packages bring
+their own copies of `libpython`, `libcrypto` and `libexpat`, which Debian never updates;
+and the image held five packages more than the amd64 image. Now `piaware_builder` builds
+both at the same pinned commits. Emulated on an x86 workstation this takes 15 minutes
+more. `tests/fixtures/packages.txt` is the one list of package names for both images; the
+smoke test fails on any difference.
+
+**The aircraft database** replaces D32. `tar1090-db` states no licence and merges the
+Mictronics database with data of ADS-B Exchange, for which no permission was found, a list
+of type names and OurAirports; its maintainer calls the licence "rather undefined" (issue
+26 of that repository). The image now holds only what `build/aircraft-db.py` makes from
+the export of Mictronics (`indexedDB_old.zip` and `indexedDB.zip` at a pinned commit of
+`Mictronics/aircraft-database`), which is made available under the Open Data Commons
+Attribution License. The licence text and a file with the attribution are in the folder
+of the database. The script is written for this app (MIT) and follows what
+`dbloader.js` of tar1090 reads: one file per first hex digit, split by the next digit
+above 24576 aircraft, with the longer prefixes in `children`.
+
+What is lost, measured on 2026-12-28: 457782 aircraft instead of 651450 (the difference is
+almost all from ADS-B Exchange, mostly aircraft in the United States), the LADD and PIA
+markings, the airport list behind "Jump to Airport", and the list of military address
+ranges, whose origin could not be found. Of 95 aircraft in view of the owner's receivers
+at that moment, both databases knew registration and type of 94. `ranges.js` and
+`airport-coords.js` are empty files, so that the page asks for nothing that is missing.
+
+**Sources.** `/usr/share/doc/piaware-app/SOURCES.txt` names every source with its commit
+and is attached to each release, next to the package lists. It carries an offer to
+provide the source of the GPL programs on request for three years, for the case that an
+upstream repository disappears. The three files that the build changes (two of SkyAware,
+one of tar1090) say so in their last line. The smoke test checks the file, the notices,
+and that every package has its copyright file.
+
+**The logo** no longer carries the word "PiAware", a trademark of FlightAware; the mark
+(an aircraft in a blue circle) stays. The name of the app is unchanged until FlightAware
+has answered (`TODO.md` of the work dossier).
 

@@ -216,6 +216,11 @@ EXTRA_RUN_ARGS=(-v "${WORK}/decoder-stub:/usr/bin/dump1090-fa:ro,z")
 start_app
 wait_for_log "the decoder stub is done" 90
 wait_for_log "Autodetected receiver location: (hidden)" 10
+# The two decoders start one after the other; give the second its time
+for _ in $(seq 1 30); do
+    [[ "$(log_count "Autodetected receiver location: (hidden)")" == "2" ]] && break
+    sleep 1
+done
 [[ "$(log_count "Autodetected receiver location: (hidden)")" == "2" ]] \
     || fail "not both decoders pass the filter: $(log_count "Autodetected receiver location: (hidden)") lines"
 no_secrets_in_log
