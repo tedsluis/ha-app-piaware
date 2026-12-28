@@ -205,10 +205,22 @@ if [[ -n "${latitude}" && -n "${longitude}" ]]; then
     source_name="the options"
 fi
 
-if [[ -z "${source_name}" && -n "${SUPERVISOR_TOKEN:-}" ]]; then
-    if response="$(curl -sS --fail --max-time 10 \
-        -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
-        http://supervisor/core/api/config 2>&1)"; then
+# Home Assistant is asked through the Supervisor: over its socket when there is
+# one, else over the network with the token. Only root can open the socket, and
+# no service of this app runs as root.
+ask_home_assistant() {
+    if [[ -S "${SUPERVISOR_SOCKET}" ]]; then
+        curl -sS --fail --max-time 10 --unix-socket "${SUPERVISOR_SOCKET}" \
+            http://supervisor/core/api/config
+    else
+        curl -sS --fail --max-time 10 -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
+            http://supervisor/core/api/config
+    fi
+}
+if [[ -z "${source_name}" && ! -S "${SUPERVISOR_SOCKET}" && -z "${SUPERVISOR_TOKEN:-}" ]]; then
+    bashio::log.info "Home Assistant cannot be asked for its location: there is no Supervisor socket and no token"
+elif [[ -z "${source_name}" ]]; then
+    if response="$(ask_home_assistant 2>&1)"; then
         ha_lat="$(jq -r '.latitude // ""' <<<"${response}" 2>/dev/null || true)"
         ha_lon="$(jq -r '.longitude // ""' <<<"${response}" 2>/dev/null || true)"
         if valid_position "${ha_lat}" "${ha_lon}"; then

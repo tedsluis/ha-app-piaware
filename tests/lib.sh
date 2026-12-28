@@ -337,6 +337,39 @@ SERVE
         "TCP-LISTEN:${port},fork,reuseaddr" EXEC:/serve.sh >/dev/null
 }
 
+# loose_processes: the processes that are not root and yet have a capability in
+# use or in reach, or may gain privileges; nothing when all is well
+loose_processes() {
+    app_exec bash -c '
+        for dir in /proc/[0-9]*; do
+            [[ "$(awk "/^Uid:/ {print \$2}" "${dir}/status" 2>/dev/null)" =~ ^[1-9] ]] || continue
+            caps="$(awk "/^CapEff:/ {print \$2}" "${dir}/status")$(awk "/^CapBnd:/ {print \$2}" "${dir}/status")"
+            if [[ "${caps}" != "00000000000000000000000000000000" \
+                || "$(awk "/^NoNewPrivs:/ {print \$2}" "${dir}/status")" != "1" ]]; then
+                tr "\0" " " < "${dir}/cmdline" | cut -c1-80
+                echo
+            fi
+        done' | grep . | sort -u || true
+}
+
+# start_mock_socket: the Supervisor as it is reachable inside an app without a
+# token, over a socket that only root can open. Mount it with
+# EXTRA_RUN_ARGS=(-v "${MOCK_DIR}/socket:/run/supervisor/api:z"). It answers
+# like start_mock_supervisor and writes to the same requests.log.
+start_mock_socket() {
+    start_mock_supervisor
+    "${ENGINE}" rm -f "${MOCK}" >/dev/null
+    mkdir -p "${MOCK_DIR}/socket"
+    "${ENGINE}" run -d --name "${MOCK}" --platform "linux/${ARCH}" --network none \
+        -v "${MOCK_DIR}:/mock:z" --entrypoint socat "${IMAGE}" \
+        UNIX-LISTEN:/mock/socket/supervisor.sock,fork,mode=600 EXEC:/mock/respond.sh >/dev/null
+    for _ in $(seq 1 20); do
+        [[ -S "${MOCK_DIR}/socket/supervisor.sock" ]] && return 0
+        sleep 0.5
+    done
+    fail "the stand-in for the socket of the Supervisor did not start"
+}
+
 # find_browser: a headless browser on this machine, or nothing. The browser
 # tests need podman as well: the browser is started inside the network of a
 # container, so that it has no internet either.

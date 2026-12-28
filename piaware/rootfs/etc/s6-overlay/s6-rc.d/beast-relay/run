@@ -12,7 +12,7 @@ bashio::log.level "$(option log_level info)"
 restart_pause beast-relay
 
 if [[ "$(option receiver_type rtlsdr)" != "external" ]]; then
-    exec s6-setuidgid nobody sleep infinity
+    exec /usr/local/lib/piaware-app/as-user nobody sleep infinity
 fi
 
 APP_LOG_LEVEL="$(option log_level info)"
@@ -22,7 +22,7 @@ export APP_LOG_LEVEL EXTERNAL_HOST EXTERNAL_PORT
 
 if [[ -z "${EXTERNAL_HOST}" ]]; then
     bashio::log.fatal "receiver_type is 'external' but external_host is empty"
-    exec s6-setuidgid nobody sleep infinity
+    exec /usr/local/lib/piaware-app/as-user nobody sleep infinity
 fi
 
-exec s6-setuidgid nobody /usr/bin/bashio /usr/local/lib/piaware-app/relay-service beast
+exec /usr/local/lib/piaware-app/as-user nobody /usr/bin/bashio /usr/local/lib/piaware-app/relay-service beast

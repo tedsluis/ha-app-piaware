@@ -338,6 +338,12 @@ RUN \
     && rm -f /tmp/plugins \
     && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin graphs1090
 
+# No program in the image gets the rights of its owner when another user runs
+# it. Nothing here needs that: the services are started by root and change
+# user themselves, each with no-new-privileges.
+RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
+    && [ -z "$(find / -xdev -type f -perm /6000)" ]
+
 # Services, scripts and configuration
 COPY rootfs /
 

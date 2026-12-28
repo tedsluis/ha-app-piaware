@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.13.0
+
+Hardening. Existing installations need no action and nothing looks different.
+
+**Changed behaviour**
+
+- The decoder no longer runs as root when it uses a stick. It is the user
+  `dump1090` and opens the stick through the group of its device file.
+- Every service starts without capabilities and with no-new-privileges, and no
+  program in the image has a setuid or setgid bit any more.
+- The location of Home Assistant is asked over the socket of the Supervisor.
+  Only root can open that socket, and no service of the app is root. When
+  there is no socket and no token, the log says that Home Assistant cannot be
+  asked.
+- The AppArmor profile is narrower: the USB device files are for the decoder
+  only, what the services write in `/run` cannot be run, signals and sockets
+  are limited to the app itself, and of `/sys` only what the graphs read.
+
 ## 0.12.0
 
 The tabs of another receiver no longer show its own pages. Existing

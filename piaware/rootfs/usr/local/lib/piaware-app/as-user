@@ -1,0 +1,12 @@
+#!/bin/bash
+# as-user <user> <command...>
+#
+# Runs a command as a service user, with the groups of that user, without any
+# capability and without a way to gain rights later (no-new-privileges): a
+# setuid program, if one ever ends up in the image, does nothing for it.
+set -euo pipefail
+
+user="${1:?user missing}"
+shift
+exec /usr/bin/setpriv --reuid "${user}" --regid "$(id -g "${user}")" --init-groups \
+    --bounding-set -all --inh-caps -all --no-new-privs -- "$@"

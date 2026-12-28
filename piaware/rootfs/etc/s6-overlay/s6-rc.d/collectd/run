@@ -28,7 +28,7 @@ readonly READ_FAILURES_FILE="${STATE_DIR}/collectd.readfail"
 readonly STORE_LINK=/var/lib/collectd/rrd
 
 read_stored() {
-    out="$(s6-setuidgid graphs1090 /bin/bash /usr/share/graphs1090/readback.sh 2>&1)"
+    out="$(/usr/local/lib/piaware-app/as-user graphs1090 /bin/bash /usr/share/graphs1090/readback.sh 2>&1)"
 }
 
 # set_aside: gives every stored file that could not be read another name
@@ -39,7 +39,7 @@ set_aside() {
         # readback.sh names the files by the path of its link to /data
         name="${file#"${STORE_LINK}/"}"
         [[ "${name}" != "${file}" && "${name}" != */* && -f "${GRAPHS_STORE_DIR}/${name}" ]] || continue
-        if s6-setuidgid graphs1090 mv -- "${GRAPHS_STORE_DIR}/${name}" "${GRAPHS_STORE_DIR}/${name}.unreadable-${stamp}"; then
+        if /usr/local/lib/piaware-app/as-user graphs1090 mv -- "${GRAPHS_STORE_DIR}/${name}" "${GRAPHS_STORE_DIR}/${name}.unreadable-${stamp}"; then
             bashio::log.warning "Graphs: ${name} is kept as ${name}.unreadable-${stamp}"
         fi
     done < <(sed -n 's/^readback of \(.*\) failed$/\1/p' <<<"${out}")
@@ -70,4 +70,4 @@ if grep -q "was successful" <<<"${out}"; then
 else
     bashio::log.info "Graphs: no stored statistics, starting with empty graphs"
 fi
-exec s6-setuidgid graphs1090 /usr/sbin/collectd -f -C /etc/piaware-app/collectd.conf 2>&1
+exec /usr/local/lib/piaware-app/as-user graphs1090 /usr/sbin/collectd -f -C /etc/piaware-app/collectd.conf 2>&1

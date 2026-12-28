@@ -16,5 +16,5 @@ export INTERVAL=8 HISTORY_SIZE=450 CHUNK_SIZE=20 GZIP_LVL=1 PTRACKS=8
 export ENABLE_978=no PF_ENABLE=0
 
 cd /
-exec s6-setuidgid tar1090 /bin/bash /usr/local/share/tar1090/tar1090.sh \
+exec /usr/local/lib/piaware-app/as-user tar1090 /bin/bash /usr/local/share/tar1090/tar1090.sh \
     "${TAR1090_RUN_DIR}" "${MAP_JSON_DIR}" 2>&1

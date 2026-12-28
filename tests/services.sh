@@ -103,6 +103,36 @@ wait_for_log "Starting the web server" 60
 [[ ! -e "${MOCK_DIR}/requests.log" ]] || fail "Home Assistant was asked although the options have a position"
 "${ENGINE}" rm -f "${MOCK}" >/dev/null
 
+step "position: asked over the socket of the Supervisor, which no service user can open"
+start_mock_socket
+echo "{${EXTERNAL}}" > "${DATA}/options.json"
+EXTRA_RUN_ARGS=(-v "${MOCK_DIR}/socket:/run/supervisor/api:z")
+start_app
+wait_for_log "Receiver position taken from Home Assistant" 90
+wait_for_log "Starting the web server" 60
+grep -q '^GET /core/api/config ' "${MOCK_DIR}/requests.log" || fail "the socket was not asked for the location"
+! grep -qi '^authorization:' "${MOCK_DIR}/requests.log" || fail "the token was sent over the socket"
+app_exec curl -s -m 5 -o /dev/null --unix-socket /run/supervisor/api/supervisor.sock http://supervisor/core/api/config \
+    || fail "root cannot use the stand-in socket: the next check would prove nothing"
+for user in dump1090 piaware www-data tar1090 graphs1090 nobody; do
+    ! app_exec /usr/local/lib/piaware-app/as-user "${user}" curl -s -m 5 -o /dev/null \
+        --unix-socket /run/supervisor/api/supervisor.sock http://supervisor/core/api/config \
+        || fail "user ${user} can use the socket of the Supervisor"
+done
+loose="$(loose_processes)"
+[[ -z "${loose}" ]] || fail "a service has a capability or may gain privileges: ${loose}"
+EXTRA_RUN_ARGS=()
+"${ENGINE}" rm -f "${MOCK}" >/dev/null
+rm -rf "${MOCK_DIR}/requests.log"
+
+step "position: no socket and no token, the log says that Home Assistant cannot be asked"
+EXTRA_RUN_ARGS=(-e SUPERVISOR_TOKEN=)
+start_app
+wait_for_log "Home Assistant cannot be asked for its location: there is no Supervisor socket and no token" 90
+wait_for_log "No receiver position known" 30
+wait_for_log "Starting the web server" 60
+EXTRA_RUN_ARGS=()
+
 step "position: Home Assistant unreachable, the location from FlightAware is used"
 echo "{${EXTERNAL}}" > "${DATA}/options.json"
 printf 'PIAWARE_LAT="%s"\nPIAWARE_LON="%s"\n' "${TEST_LAT}" "${TEST_LON}" | data_write piaware/location.env

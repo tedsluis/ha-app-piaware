@@ -10,4 +10,4 @@ bashio::log.level "$(option log_level info)"
 restart_pause webserver
 bashio::log.info "Starting the web server on port 8080 (ingress) and 8081"
 
-exec s6-setuidgid www-data /usr/sbin/lighttpd -D -f /etc/piaware-app/lighttpd.conf 2>&1
+exec /usr/local/lib/piaware-app/as-user www-data /usr/sbin/lighttpd -D -f /etc/piaware-app/lighttpd.conf 2>&1

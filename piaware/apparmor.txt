@@ -6,7 +6,8 @@ profile piaware flags=(attach_disconnected,mediate_deleted) {
   #include <abstractions/base>
 
   # s6-overlay starts as root, prepares the directories and drops to the
-  # service users; the decoder gives up its capabilities with setpriv
+  # service users. Every service gives up its capabilities with setpriv, which
+  # needs setpcap to empty the bounding set.
   capability chown,
   capability dac_override,
   capability dac_read_search,
@@ -24,8 +25,16 @@ profile piaware flags=(attach_disconnected,mediate_deleted) {
   # libusb listens for hot-plug events
   network netlink raw,
 
-  signal,
-  unix,
+  # Signals between the processes of the app, and from the container runtime
+  # that stops it
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer=@{profile_name},
+  signal (send, receive) peer=@{profile_name}//decoder,
+  # Sockets between the processes of the app; the socket of the Supervisor,
+  # which only root can open (the start script asks for the location there)
+  unix peer=(label=@{profile_name}),
+  unix (connect, send, receive) peer=(label=unconfined),
+  unix (create, getattr, setattr, getopt, setopt, bind, listen, accept, shutdown),
 
   # The image: read and run, never write
   / r,
@@ -38,14 +47,17 @@ profile piaware flags=(attach_disconnected,mediate_deleted) {
   /etc/{,**} r,
   /etc/s6-overlay/** rix,
   /var/{,**} r,
-  /home/{,**} r,
-  /root/{,**} r,
 
   # Written at start-up by the init service
   /etc/piaware.conf* rw,
 
-  # State of s6-overlay, the position file and the udev database of the host
-  /run/{,**} rwlkix,
+  # State of s6-overlay, the position file and the udev database of the host.
+  # Only s6-overlay keeps scripts there that are run; what the services write
+  # in /run cannot be run.
+  /run/{,**} rwlk,
+  /run/s6/** ix,
+  /run/s6-rc*/** ix,
+  /run/service/** ix,
 
   # Volatile JSON and status files
   /tmp/{,**} rwlk,
@@ -54,13 +66,19 @@ profile piaware flags=(attach_disconnected,mediate_deleted) {
   # Options and the feeder ID
   /data/{,**} rwlk,
 
-  # The RTL-SDR stick
-  /dev/bus/usb/{,**} rw,
-  /sys/{,**} r,
+  # The USB device files are opened by the decoder only, in its own profile
+  # below. Here: which there are, to pass their group on to the decoder.
+  /dev/bus/usb/ r,
+  /dev/bus/usb/*/ r,
+  # The graphs read the temperature, the disks and the network interfaces
+  /sys/class/{,**} r,
+  /sys/devices/{,**} r,
+  /sys/block/{,**} r,
+  /sys/bus/{,**} r,
+  /sys/fs/cgroup/{,**} r,
 
   /dev/null rw,
   /dev/zero rw,
-  /dev/full rw,
   /dev/random r,
   /dev/urandom r,
   /dev/tty rw,
@@ -74,14 +92,14 @@ profile piaware flags=(attach_disconnected,mediate_deleted) {
   owner @{PROC}/@{pid}/task/@{tid}/comm rw,
   owner @{PROC}/@{pid}/comm rw,
 
-  # The decoder parses radio and network input and, with a stick, runs as uid 0.
-  # It gets a profile of its own: nothing in /run, /data or /etc/piaware.conf.
+  # The decoder parses radio and network input. It gets a profile of its own:
+  # nothing in /run, /data or /etc/piaware.conf.
   /usr/local/lib/piaware-app/run-decoder cx -> decoder,
 
   profile decoder flags=(attach_disconnected,mediate_deleted) {
     #include <abstractions/base>
 
-    # Only until run-decoder has dropped them (setpriv) or changed user
+    # Only until run-decoder has changed user and dropped them (setpriv)
     capability setgid,
     capability setpcap,
     capability setuid,
