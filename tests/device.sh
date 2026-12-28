@@ -155,7 +155,7 @@ ingress() { docker exec hassio_supervisor curl -s -m 8 "$@"; }
 for number in ${pages}; do
     base="http://${app_ip}:8080/receiver/${number}"
     check "receiver ${number}: the map is the page of this app" \
-        'ingress "${base}/tar1090/" | grep -q "<title>tar1090"'
+        '[[ "$(ingress "${base}/tar1090/")" == *"<title>tar1090"* ]]'
     check "receiver ${number}: its aircraft are passed on as JSON, marked not to be run" \
         '[[ "$(ingress -o /dev/null -D - "${base}/tar1090/data/receiver.json" | tr -d "\r" | grep -i -c -E "^(HTTP/1.1 200 OK|content-type: application/json|content-security-policy: sandbox; default-src .none.|x-content-type-options: nosniff)$")" == "4" ]]'
     check "receiver ${number}: nothing else of that receiver is passed on" \
