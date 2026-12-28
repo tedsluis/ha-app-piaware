@@ -57,11 +57,11 @@ configuration:
     description: >-
       Other receivers whose aircraft are added to the map of all receivers: host, port (the Beast port,
       30005 when left out) and optionally mlat_port (the port with its MLAT results). Only for the map;
-      nothing of it goes to FlightAware. With web_port (the port of that receiver's own web pages) its
-      own map and graphs get tabs in this app, labelled with name; web_path is the path of its map when
-      that is not "/". Only add receivers you manage yourself: their pages run inside Home Assistant,
-      with your rights as an administrator. An entry with a mistake is left out, with a warning in the
-      log; the app keeps running.
+      nothing of it goes to FlightAware. With web_port (the port of that receiver's own web pages) the
+      app adds tabs, labelled with name, with a map of only its aircraft and with its graphs. The pages
+      are those of this app; only data and the images of the graphs are fetched from the other receiver.
+      web_path is the folder there that holds data/ when that is not "/". An entry with a mistake is
+      left out, with a warning in the log; the app keeps running.
     fields:
       host:
         name: Host
@@ -83,11 +83,11 @@ configuration:
       web_port:
         name: Web port
         description: >-
-          Port of its own web pages. Empty: no tabs for this receiver.
+          Port of its web pages, where its data is fetched. Empty: no tabs for this receiver.
       web_path:
-        name: Path of its map
+        name: Path of its data
         description: >-
-          Path of its map when that is not "/", for example /skyaware/. Needs the web port.
+          Folder that holds data/ when that is not "/", for example /skyaware/. Needs the web port.
 network:
   8081/tcp: The maps and JSON without Home Assistant login
   30005/tcp: Beast output of the decoder

@@ -17,16 +17,16 @@ or supported by FlightAware.
 - **graphs1090** draws how the receiver performs over hours, days and years.
 - Other receivers on your network can be added to the tar1090 map, for one
   picture of everything you receive. Each receiver keeps feeding by itself.
-  Their own maps and graphs can be shown as extra tabs.
+  A map and the graphs of each of them can be shown as extra tabs.
 - The local JSON (`aircraft.json`, `stats.json`, `/health`) is available to
   Home Assistant and other apps; see [docs/CONTRACT.md](docs/CONTRACT.md).
 
 ![The tar1090 map with all receivers in the Home Assistant sidebar](docs/screenshot.jpg)
 
 The tabs on top switch between the map of all receivers, SkyAware for this
-receiver, the graphs, and the own pages of another receiver:
+receiver, the graphs, and a map and graphs of another receiver:
 
-![The graphs1090 page of another receiver, shown as a tab](docs/screenshot-graphs.jpg)
+![The graphs of another receiver, shown as a tab](docs/screenshot-graphs.jpg)
 
 One container, no privileged mode, no host network, no ports open on the host
 unless you open them. **Status: experimental.**
@@ -85,6 +85,9 @@ the app.
   that needs the internet after the build (`TESTS_OFFLINE=1` skips it).
   `TESTS_LONG=1 tests/services.sh <image> <arch>` adds the ten minutes without
   a stick.
+  `tests/receivers.sh` opens the receiver pages in a headless browser
+  (Chrome or Chromium, with podman) when there is one; `TESTS_BROWSER=required`
+  makes a missing browser an error.
 - Releases: bump `version` and the changelog, push the tag `v<version>` on the
   last commit of the pull request, wait for the workflow `Build`, run the check
   `Release check` again, merge with a merge commit. A release is built without

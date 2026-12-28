@@ -265,13 +265,20 @@ wait_for_aircraft() {
 
 # --- a stand-in for the web pages of another receiver ---------------------------
 # start_web_receiver <name> <ip> <port> [network alias]
-# Serves "/" (map), "/graphs1090/" (graphs), "/skyaware/" (another map) and
-# "/headers" (the request headers it received); anything else is a 404. Every
-# request line and header is written to ${WORK}/web-<name>/requests.log.
+# Serves pages ("/", "/graphs1090/", "/skyaware/"), data (data/ under "/" and
+# under "/skyaware/", one image of the graphs), "/data/headers.json" (the
+# request headers it received), a hostile answer for every name with "evil"
+# and an answer without end for every name with "endless"; anything else is a
+# 404. Every request line and header is written to
+# ${WORK}/web-<name>/requests.log.
 start_web_receiver() {
     local name="$1" ip="$2" port="$3" alias="${4:-}" network
     cat > "${WORK}/web-serve.sh" <<'SERVE'
 #!/bin/bash
+# A receiver with web pages, as a stand-in. It has the layout of two kinds of
+# receiver (data under / and under /skyaware/), and under every "evil" name it
+# answers with a page that runs a script, whatever was asked for.
+export LC_ALL=C
 headers=""
 IFS= read -r request
 request="${request%$'\r'}"
@@ -282,16 +289,39 @@ while IFS= read -r line; do
 done
 printf '%s\n%s' "${request}" "${headers}" >> /log/requests.log
 path="${request#* }"; path="${path%% *}"; path="${path%%\?*}"
-code="200 OK"; type="text/html"
+code="200 OK"; type="text/html"; extra=""
+now="$(date +%s)"
+script="<script>document.title='SCRIPT-RAN';try{top.document.title='SCRIPT-RAN'}catch(e){}</script>"
 case "${path}" in
-    /) body="<html><body>MAP PAGE of the stand-in</body></html>" ;;
-    /graphs1090/) body="<html><body>GRAPHS PAGE of the stand-in</body></html>" ;;
-    /skyaware/) body="<html><body>SKYAWARE PAGE of the stand-in</body></html>" ;;
-    /headers) type="text/plain"; body="${headers}" ;;
+    /) body="<html><body>MAP PAGE of the stand-in${script}</body></html>" ;;
+    /graphs1090/) body="<html><body>GRAPHS PAGE of the stand-in${script}</body></html>" ;;
+    /skyaware/) body="<html><body>SKYAWARE PAGE of the stand-in${script}</body></html>" ;;
+    /data/headers.json) type="text/plain"; body="${headers}" ;;
+    /data/receiver.json | /skyaware/data/receiver.json)
+        type="application/json"
+        body='{"version":"stand-in","refresh":1000,"history":0,"lat":12.3,"lon":-65.4}' ;;
+    /data/aircraft.json | /skyaware/data/aircraft.json)
+        type="application/json"
+        text='\u003cimg src=x onerror=\"document.title='"'SCRIPT-RAN'"'\"\u003e'
+        body='{"now":'"${now}"',"messages":1234,"aircraft":['
+        body+='{"hex":"4840d6","flight":"STANDIN1","alt_baro":30000,"gs":400,"track":90,"lat":12.4,"lon":-65.3,"seen":0.1,"seen_pos":0.1,"messages":50,"rssi":-10},'
+        body+='{"hex":"4840d7","flight":"'"${text}"'","r":"'"${text}"'","t":"'"${text}"'","desc":"'"${text}"'","ownOp":"'"${text}"'","squawk":"'"${text}"'","category":"'"${text}"'","alt_baro":31000,"gs":410,"track":180,"lat":12.2,"lon":-65.5,"seen":0.1,"seen_pos":0.1,"messages":50,"rssi":-11},'
+        body+='{"hex":"4840d8","flight":"STANDIN3","alt_baro":32000,"gs":420,"track":270,"lat":12.35,"lon":-65.45,"seen":0.1,"seen_pos":0.1,"messages":50,"rssi":-12}]}' ;;
+    /graphs1090/graphs/dump1090-localhost-aircraft-24h.png) type="image/png"; body="PNG of the stand-in" ;;
+    */evil*)
+        # Everything a hostile receiver could add to make the browser do more
+        extra=$'Set-Cookie: evil=1; Path=/\r\nService-Worker-Allowed: /\r\nRefresh: 0; url=http://evil.invalid/\r\n'
+        extra+=$'Link: </x.js>; rel=preload; as=script\r\nClear-Site-Data: "cookies"\r\nStrict-Transport-Security: max-age=99999\r\n'
+        extra+=$'Location: http://evil.invalid/\r\nContent-Disposition: inline; filename=evil.html\r\nAccess-Control-Allow-Origin: *\r\n'
+        body="<!DOCTYPE html><html><head><title>before</title></head><body>EVIL${script}</body></html>" ;;
+    */endless*)
+        printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n'
+        while head -c 65536 /dev/zero 2>/dev/null; do :; done
+        exit 0 ;;
     *) code="404 Not Found"; body="not here" ;;
 esac
-printf 'HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %s\r\nConnection: close\r\n\r\n' \
-    "${code}" "${type}" "${#body}"
+printf 'HTTP/1.1 %s\r\nContent-Type: %s\r\n%sContent-Length: %s\r\nConnection: close\r\n\r\n' \
+    "${code}" "${type}" "${extra}" "${#body}"
 [[ "${request}" == HEAD* ]] || printf '%s' "${body}"
 SERVE
     chmod 755 "${WORK}/web-serve.sh"
@@ -305,4 +335,30 @@ SERVE
         -v "${WORK}/web-serve.sh:/serve.sh:ro,z" -v "${WORK}/web-${name}:/log:z" \
         --entrypoint socat "${IMAGE}" \
         "TCP-LISTEN:${port},fork,reuseaddr" EXEC:/serve.sh >/dev/null
+}
+
+# find_browser: a headless browser on this machine, or nothing. The browser
+# tests need podman as well: the browser is started inside the network of a
+# container, so that it has no internet either.
+find_browser() {
+    [[ "${ENGINE}" == "podman" ]] || return 0
+    command -v google-chrome || command -v chromium || command -v chromium-browser || true
+}
+
+# browse <container> <name> <url>: open the url in the browser, inside the
+# network of the container, and keep the page as it is after 15 seconds in
+# ${WORK}/<name>.html
+browse() {
+    local pid
+    pid="$("${ENGINE}" inspect -f '{{.State.Pid}}' "$1")"
+    mkdir -p "${WORK}/browser"
+    "${ENGINE}" unshare nsenter -t "${pid}" -n env HOME="${WORK}/browser" timeout 120 "${BROWSER}" \
+        --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage \
+        --user-data-dir="${WORK}/browser/$2" --virtual-time-budget=15000 \
+        --dump-dom "$3" > "${WORK}/$2.html" 2> "${WORK}/$2.err" || true
+}
+
+# page_title <name>: the title of a page kept by browse
+page_title() {
+    grep -o '<title>[^<]*' "${WORK}/$1.html" | head -n 1 | cut -c8-
 }

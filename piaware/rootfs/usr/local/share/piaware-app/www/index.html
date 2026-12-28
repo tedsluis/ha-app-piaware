@@ -66,17 +66,19 @@
     if (page === wanted && !chosen) { show(page); }
     return link;
   }
-  var allowed = /^receiver\/[0-9]+\/[A-Za-z0-9._~\/-]*$/;
+  // The same shape as the web server accepts: no "..", no empty part
+  var allowed = /^receiver\/[0-9]+\/([A-Za-z0-9_~-][A-Za-z0-9._~-]*\/)*$/;
+  // The graphs tab is shown when the other receiver has this image
+  var probe = "graphs/dump1090-localhost-aircraft-24h.png";
   function addReceiver(receiver) {
     if (typeof receiver.name !== "string" || !allowed.test(receiver.map) || !allowed.test(receiver.graphs)) { return; }
     var page = "receiver-" + Number(receiver.id);
-    var map = add(page, receiver.map, receiver.name, "The own map of receiver " + receiver.name, null);
-    // Graphs only when that receiver has the page
-    fetch(receiver.graphs, { method: "HEAD", credentials: "same-origin" }).then(function (response) {
-      var type = response.headers.get("Content-Type") || "";
-      if (response.ok && type.indexOf("text/html") === 0) {
+    var map = add(page, receiver.map, receiver.name, "A map with only what receiver " + receiver.name + " hears", null);
+    // Graphs only when that receiver makes them
+    fetch(receiver.graphs + probe, { method: "HEAD", credentials: "same-origin" }).then(function (response) {
+      if (response.ok) {
         add(page + "-graphs", receiver.graphs, receiver.name + " graphs",
-          "The own graphs of receiver " + receiver.name, map);
+          "The graphs of receiver " + receiver.name, map);
       }
     }).catch(function () { /* no graphs tab */ });
   }

@@ -282,8 +282,9 @@ This can be added without raising `contract_version`.
 - No UAT (978 MHz) data.
 - The pages `/`, `/tar1090/`, `/skyaware/` and `/graphs1090/` and everything below them, except
   the paths in section 3, are for people and can change with any version.
-- The pages of other receivers (`/receiver/<n>/`, `/receivers.json`) exist behind ingress only;
-  port 8081 answers 404 for them.
+- The pages for other receivers (`/receiver/<n>/`, `/receivers.json`) exist behind ingress only;
+  port 8081 answers 404 for them. The data below them is that of the other receiver, in its own
+  format, and is not part of this contract.
 - The Beast, SBS and MLAT result ports (30005, 30003, 30105) are raw data
   streams for other programs, not part of this contract.
 

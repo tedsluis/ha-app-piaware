@@ -1,7 +1,7 @@
 ---
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: PiAware
-version: "0.11.0"
+version: "0.12.0"
 slug: piaware
 description: >-
   Unofficial app: an ADS-B receiver (dump1090-fa) that feeds FlightAware, with
@@ -27,8 +27,9 @@ ingress_port: 8080
 panel_icon: mdi:airplane
 panel_title: PiAware
 # The page in the sidebar is for administrators only: that is the default of
-# panel_admin, and it must stay so, because the tabs of another receiver run
-# its pages inside Home Assistant (decision D34). tests/lint.sh checks it.
+# panel_admin, and it must stay so: the tabs of another receiver fetch data
+# from an address the administrator chose (decisions D34 and D38).
+# tests/lint.sh checks it.
 ports:
   8081/tcp: null
   30005/tcp: null
