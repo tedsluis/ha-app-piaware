@@ -76,11 +76,13 @@ extra_sources() {
 }
 
 # receiver_pages: one line per extra source that is used and has a web_port,
-# "<number in the list of the options> <host> <web port>"
+# "<number in the list of the options> <host> <web port> <web path>"
 receiver_pages() {
     jq -r 'to_entries[]
         | select(.value != null and .value.web_port != null)
-        | [(.key + 1), .value.host, .value.web_port] | map(tostring) | join(" ")' \
+        | [(.key + 1), .value.host, .value.web_port,
+           ((.value.web_path // "") | tostring | if . == "" then "/" else . end)]
+        | map(tostring) | join(" ")' \
         "${SOURCES_FILE}" 2>/dev/null || true
 }
 
@@ -158,6 +160,17 @@ is_self() {
     return 1
 }
 
+# page_address <address>: the address may be used for receiver pages. Not the
+# app itself, not an address that only exists on this machine or this link, and
+# not Home Assistant or the Supervisor.
+page_address() {
+    local address="${1,,}"
+    case "${address}" in
+        127.* | 0.* | 169.254.* | 172.30.32.1 | 172.30.32.2) return 1 ;;
+        ::1 | :: | fe8* | fe9* | fea* | feb* | ::ffff:*) return 1 ;;
+    esac
+    ! is_self "${address}"
+}
 # restart_after <service> <seconds>: called by a finish script after a failure.
 # The pause itself is taken by the run script (restart_pause): s6 waits for a
 # finish script, and a stop of the app must never wait for a pause.

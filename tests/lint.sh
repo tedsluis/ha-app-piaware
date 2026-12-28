@@ -68,9 +68,10 @@ translations() {
             fi
         done
     done
-    if ! grep -q "you manage yourself" piaware/translations/en.yaml \
-        || ! grep -q "die je zelf beheert" piaware/translations/nl.yaml; then
-        echo "    a translation lacks the warning about the pages of other receivers"
+    if ! grep -q "The pages$" piaware/translations/en.yaml \
+        || ! grep -q "are those of this app; only data" piaware/translations/en.yaml \
+        || ! grep -q "De pagina's zijn die van deze app; alleen gegevens" piaware/translations/nl.yaml; then
+        echo "    a translation does not say that the tabs show pages of this app with data of the other receiver"
         ok=1
     fi
     return "${ok}"

@@ -80,10 +80,16 @@ ln -sfn "${GRAPHS_DB_DIR}" /run/collectd
 ln -sfn "${GRAPHS_PNG_DIR}" /run/graphs1090
 
 # --- pages of the extra receivers ---------------------------------------------
-# For every extra source with a web_port the web server passes receiver/<n>/ on
-# to that receiver. A host name is looked up here: lighttpd refuses to start
-# when it cannot resolve one, and that would take all pages down. For the same
-# reason every part is tried with lighttpd itself before it is used.
+# For every extra source with a web_port the app shows its own map (tar1090)
+# and its own graphs page under receiver/<n>/, filled with the data of that
+# receiver. The web server passes on three things only: data/ and chunks/ for
+# the map and the images of the graphs. No page and no script of the other
+# receiver ever reaches the browser: behind Home Assistant ingress such a
+# script would run as the administrator who is logged in (decision D38).
+#
+# A host name is looked up here: lighttpd refuses to start when it cannot
+# resolve one, and that would take all pages down. For the same reason every
+# part is tried with lighttpd itself before it is used.
 #
 # What the visitor's browser and Home Assistant add to a request stays here:
 # the login (cookie, Authorization), who the visitor is, and the address of
@@ -95,6 +101,17 @@ readonly REMOVED_REQUEST_HEADERS=(Cookie Authorization Proxy-Authorization
     X-Ingress-Path X-Forwarded-Prefix X-Forwarded-Host X-Forwarded-For X-Forwarded-Proto
     X-Forwarded-Server Forwarded X-Real-IP X-Hass-Source X-Hassio-Key X-Supervisor-Token
     Referer Origin)
+# What the other receiver adds to an answer stays here as well. The type of an
+# answer follows from the path, never from what the receiver says, and the
+# browser may not run or frame anything in it.
+readonly REMOVED_RESPONSE_HEADERS=(Set-Cookie Service-Worker-Allowed Clear-Site-Data
+    Strict-Transport-Security Refresh Link Location Content-Disposition
+    Access-Control-Allow-Origin Access-Control-Allow-Credentials)
+response_headers='"Content-Security-Policy" => "sandbox; default-src '"'none'"'", "Cache-Control" => "no-cache"'
+for header in "${REMOVED_RESPONSE_HEADERS[@]}"; do
+    response_headers+=", \"${header}\" => \"\""
+done
+
 removed_headers=""
 for header in "${REMOVED_REQUEST_HEADERS[@]}"; do
     removed_headers+="\"${header}\" => \"\", "
@@ -104,34 +121,61 @@ removed_headers="${removed_headers%, }"
 : > "${RECEIVERS_CONF}"
 readonly RECEIVER_TRY_CONF="${STATE_DIR}/lighttpd-receiver-try.conf"
 shown=()
-while read -r number host web_port; do
+while read -r number host web_port web_path; do
     [[ -n "${number}" ]] || continue
     address="${host}"
     if [[ "${host}" != *:* ]] && ! valid_ipv4 "${host}"; then
-        address="$(getent ahosts -- "${host}" 2>/dev/null | awk 'NR == 1 { print $1 }' || true)"
+        # IPv4 first: a name with both kinds of address must not change with
+        # the order of the answers
+        address="$(getent ahostsv4 -- "${host}" 2>/dev/null | awk 'NR == 1 { print $1 }' || true)"
+        if [[ -z "${address}" ]]; then
+            address="$(getent ahosts -- "${host}" 2>/dev/null | awk 'NR == 1 { print $1 }' || true)"
+        fi
         if [[ -z "${address}" ]]; then
             bashio::log.warning "Receiver pages: the address of ${host} is not found; no tabs for this receiver until the next start"
             continue
         fi
     fi
+    if ! page_address "${address}"; then
+        bashio::log.warning "Receiver pages: ${host} is this machine, Home Assistant or the Supervisor; no tabs for this receiver"
+        continue
+    fi
+    pages="$(cat <<CONF
+alias.url += (
+    "/receiver/${number}/tar1090/"    => "/usr/local/share/tar1090/html/",
+    "/receiver/${number}/graphs1090/" => "${GRAPHS_HTML_DIR}/"
+)
+CONF
+)"
     block="$(cat <<CONF
-\$HTTP["url"] =~ "^/receiver/${number}/" {
+\$HTTP["url"] =~ "^/receiver/${number}/(tar1090/(data|chunks)/|graphs1090/graphs/[^/]+\.png\$)" {
     proxy.server = ( "" => (( "host" => "${address}", "port" => ${web_port},
         "connect-timeout" => 5, "read-timeout" => 30, "write-timeout" => 30 )) )
-    proxy.header = ( "map-urlpath" => ( "/receiver/${number}/" => "/" ) )
+    proxy.header = ( "map-urlpath" => (
+        "/receiver/${number}/tar1090/data/"      => "${web_path}data/",
+        "/receiver/${number}/tar1090/chunks/"    => "${web_path}chunks/",
+        "/receiver/${number}/graphs1090/graphs/" => "/graphs1090/graphs/" ) )
     setenv.set-request-header = ( "Host" => "${host}:${web_port}", ${removed_headers} )
+    server.stream-response-body = 2
+    \$HTTP["url"] =~ "\.(json|gz)\$" {
+        setenv.set-response-header = ( "Content-Type" => "application/json", ${response_headers} )
+    } else \$HTTP["url"] =~ "\.png\$" {
+        setenv.set-response-header = ( "Content-Type" => "image/png", ${response_headers} )
+    } else {
+        setenv.set-response-header = ( "Content-Type" => "application/octet-stream", ${response_headers} )
+    }
 }
 CONF
 )"
-    printf 'server.modules = ( "mod_setenv", "mod_proxy" )\nserver.document-root = "/tmp"\n%s\n' \
-        "${block}" > "${RECEIVER_TRY_CONF}"
+    printf 'server.modules = ( "mod_alias", "mod_setenv", "mod_proxy" )\nserver.document-root = "/tmp"\nalias.url = ()\n%s\n%s\n' \
+        "${pages}" "${block}" > "${RECEIVER_TRY_CONF}"
     if ! /usr/sbin/lighttpd -tt -f "${RECEIVER_TRY_CONF}" >/dev/null 2>&1; then
         bashio::log.warning "Receiver pages: the web server cannot use the address of ${host}; no tabs for this receiver. Check 'host' in the options."
         continue
     fi
-    printf '%s\n' "${block}" >> "${RECEIVERS_CONF}"
+    printf '%s\n%s\n' "${pages}" "${block}" >> "${RECEIVERS_CONF}"
     shown+=("${number}")
-    bashio::log.info "Receiver pages: ${host}:${web_port} is shown under receiver/${number}/"
+    bashio::log.info "Receiver pages: the data of ${host}:${web_port} is shown under receiver/${number}/"
 done < <(receiver_pages)
 rm -f "${RECEIVER_TRY_CONF}"
 jq -c --arg shown "${shown[*]:-}" '
@@ -141,7 +185,7 @@ jq -c --arg shown "${shown[*]:-}" '
        | select($entry.value != null and ($ids | index($n)))
        | {id: $n,
           name: (($entry.value.name // "") | tostring | if . == "" then "Receiver \($n + 1)" else . end),
-          map: "receiver/\($n)\(($entry.value.web_path // "") | if . == "" then "/" else . end)",
+          map: "receiver/\($n)/tar1090/",
           graphs: "receiver/\($n)/graphs1090/"}]' "${SOURCES_FILE}" > "${RECEIVERS_JSON}"
 chmod 644 "${RECEIVERS_CONF}" "${RECEIVERS_JSON}"
 

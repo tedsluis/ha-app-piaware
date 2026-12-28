@@ -510,6 +510,10 @@ remains possible if a source objects: the database is one step in the `Dockerfil
 
 ## D33. The own pages of another receiver are passed on — decided (2026-12-27)
 
+Replaced by D38 (0.12.0): the pages are no longer passed on, only data. What stays of
+this decision: ingress only, tabs, the name as text, the lookup of host names by
+`init-config`, reading only.
+
 Approved by the owner (C1-C5 of the plan for 0.10.0). For an extra source with
 `web_port` the web server passes `receiver/<n>/` on to that receiver (`mod_proxy`),
 and the start page adds a tab for its map and, if `receiver/<n>/graphs1090/` answers
@@ -539,6 +543,9 @@ Details that are decisions:
   these pages.
 
 ## D34. The pages of another receiver are not shielded from Home Assistant — decided (2026-12-27)
+
+Replaced by D38 (0.12.0). The finding of this decision still stands and is the reason
+for D38: a page behind ingress cannot be shielded with a browser sandbox.
 
 Everything behind ingress has the origin of Home Assistant. Scripts of the other
 receiver therefore run with the rights of a Home Assistant page in the browser.
@@ -721,3 +728,71 @@ decisions:
 
 Not done: a `watchdog:` URL in `config.yaml` (D12 stands), and a notification in Home
 Assistant when the stick is gone.
+
+## D38. Receiver pages: the pages of the app, only the data of the other receiver — decided (2026-12-28)
+
+Approved by the owner (review finding WEB-001, solution 1). Replaces D33 and D34.
+
+A page behind ingress has the origin of Home Assistant, and the frontend keeps its
+tokens where a script of that origin can read them. The review showed in a simulation
+that a script of a passed-on page reads the tokens and calls the API. So nothing of
+another receiver may ever be run by the browser.
+
+What the app does from 0.12.0:
+
+- `receiver/<n>/tar1090/` and `receiver/<n>/graphs1090/` are the tar1090 and graphs1090
+  pages from the image (an alias per receiver).
+- Passed on are only `receiver/<n>/tar1090/data/`, `receiver/<n>/tar1090/chunks/` and
+  `receiver/<n>/graphs1090/graphs/<name>.png`, to `<web_path>data/`, `<web_path>chunks/`
+  and `/graphs1090/graphs/` on the other receiver.
+- The type of an answer follows from the path: `.json` and `.gz` are JSON, `.png` is an
+  image, everything else is `application/octet-stream`. With `nosniff` a browser keeps
+  to that. Every answer gets `Content-Security-Policy: sandbox; default-src 'none'`, so
+  that an answer opened as a document runs nothing either.
+- Headers of the other receiver that make a browser do more are removed: `Set-Cookie`,
+  `Service-Worker-Allowed`, `Clear-Site-Data`, `Strict-Transport-Security`, `Refresh`,
+  `Link`, `Location`, `Content-Disposition` and the two `Access-Control-Allow` headers.
+  `Content-Encoding` stays: the history of tar1090 is sent compressed.
+- Answers are streamed (`server.stream-response-body = 2`), not stored first.
+
+Trial before building (2026-12-28, workstation, closed network, headless Chrome): the
+map of the app with a snapshot of the data of an ultrafeeder showed its 57 aircraft and
+loaded an hour of history, including the binCraft format with zstd; with the files of
+dump1090-fa under `/skyaware/data/` it showed 6 aircraft and fell back to
+`history_<n>.json` by itself; the graphs page loaded the images of the ultrafeeder. A
+stand-in that answers every path with a page that runs a script got nowhere; without
+the forced type and the sandbox header the same script ran and changed the title of
+the parent page.
+
+Details that are decisions:
+
+- `web_path` keeps its name and now means "the folder that holds `data/`". The values
+  in use (`/` and `/skyaware/`) mean the same as before, so no option changes.
+- The graphs tab is shown when a HEAD request for one image
+  (`dump1090-localhost-aircraft-24h.png`) succeeds. The page itself always exists now.
+- An address that is loopback, unspecified or link-local, or that is Home Assistant
+  (172.30.32.1) or the Supervisor (172.30.32.2), gets no pages. Not the whole network
+  of the Supervisor, as the review advised (WEB-005): another app on the same machine
+  can be a receiver, and the trial copy on the Yellow uses exactly that.
+- A name is looked up at start only, IPv4 first (WEB-007). No repeat lookup: with only
+  data passed on, an address that moves to another device can no longer run anything.
+- No Content-Security-Policy on the pages of the app themselves. tar1090 uses inline
+  scripts, workers, WebAssembly and tiles from many hosts; a policy that allows all
+  that protects little, and one that does not breaks the map.
+- `server.follow-symlink = "disable"` and `nosniff` and `Referrer-Policy: no-referrer`
+  on every answer (WEB-008). The start page accepts the same shape of path as the web
+  server.
+
+What remains, and is in `DOCS.md`: the map draws the data it gets. The test feeds it an
+aircraft with HTML and a script in every text field and nothing ran in the list and on
+the map; the detail panel of a selected aircraft was not tried. A format of a much
+newer readsb could be unknown to the map in the image.
+
+Mutation trial (2026-12-28, amd64): with each of these taken away, one at a time,
+`tests/receivers.sh` fails: the forced type, the sandbox header, the removal of answer
+headers, the limit to the three data paths, the removal of request headers, the
+replaced `Host`, streaming (`/tmp` grew by 900 MB in eight seconds), the symlink rule,
+`nosniff`, ingress only, reading only, the address check.
+
+Not done: showing SkyAware with the data of another receiver; a switch to get the old
+behaviour back.

@@ -58,11 +58,11 @@ configuration:
       Andere ontvangers waarvan de toestellen op de kaart van alle ontvangers komen: host, port (de
       Beast-poort, 30005 als je hem weglaat) en eventueel mlat_port (de poort met de MLAT-resultaten).
       Alleen voor de kaart; er gaat niets van naar FlightAware. Met web_port (de poort van de eigen
-      webpagina's van die ontvanger) krijgen zijn eigen kaart en grafieken tabbladen in deze app, met
-      name als opschrift; web_path is het pad van zijn kaart als dat niet "/" is. Voeg alleen
-      ontvangers toe die je zelf beheert: hun pagina's draaien binnen Home Assistant, met jouw rechten
-      als beheerder. Een regel met een fout wordt overgeslagen, met een waarschuwing in het log; de app
-      blijft draaien.
+      webpagina's van die ontvanger) maakt de app tabbladen, met name als opschrift, met een kaart van
+      alleen zijn toestellen en met zijn grafieken. De pagina's zijn die van deze app; alleen gegevens
+      en de afbeeldingen van de grafieken komen van de andere ontvanger. web_path is de map daar waarin
+      data/ staat als dat niet "/" is. Een regel met een fout wordt overgeslagen, met een waarschuwing
+      in het log; de app blijft draaien.
     fields:
       host:
         name: Host
@@ -84,11 +84,11 @@ configuration:
       web_port:
         name: Webpoort
         description: >-
-          Poort van zijn eigen webpagina's. Leeg: geen tabbladen voor deze ontvanger.
+          Poort van zijn webpagina's, waar zijn gegevens worden opgehaald. Leeg: geen tabbladen.
       web_path:
-        name: Pad van zijn kaart
+        name: Pad van zijn gegevens
         description: >-
-          Pad van zijn kaart als dat niet "/" is, bijvoorbeeld /skyaware/. Heeft de webpoort nodig.
+          Map waarin data/ staat als dat niet "/" is, bijvoorbeeld /skyaware/. Heeft de webpoort nodig.
 network:
   8081/tcp: De kaarten en JSON zonder inloggen bij Home Assistant
   30005/tcp: Beast-uitvoer van de decoder

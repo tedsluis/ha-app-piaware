@@ -146,17 +146,24 @@ check "a graph was drawn in the last ten minutes" \
     '[[ -n "$(in_app find /tmp/graphs1090 -name "*-2h.png" -mmin -10 | head -n 1)" ]]'
 check "the temperature of the system is recorded" \
     'in_app test -s /tmp/collectd/localhost/table-localhost/gauge-cpu_temp.rrd'
-# The own pages of other receivers, when configured
+# A map and graphs per extra receiver, when configured. Asked the way the
+# ingress proxy does: from the Supervisor, on port 8080.
 pages="$(in_app jq -r '.[] | "\(.id)"' /run/piaware-app/receivers.json 2>/dev/null | tr '\n' ' ')"
 check "the list of receiver pages is readable" 'in_app jq -e "type == \"array\"" /run/piaware-app/receivers.json'
+app_ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${APP}")"
+ingress() { docker exec hassio_supervisor curl -s -m 8 "$@"; }
 for number in ${pages}; do
-    # The address and port the web server passes this receiver on to
-    target="$(in_app grep -A1 -F "\"^/receiver/${number}/\"" /run/piaware-app/lighttpd-receivers.conf \
-        | sed -n 's/.*"host" => "\([^"]*\)", "port" => \([0-9]*\).*/\1:\2/p')"
-    check "the pages of receiver ${number} answer" \
-        '[[ "$(in_app curl -s -o /dev/null -m 8 -w "%{http_code}" "http://${target}/")" =~ ^(200|30[1278])$ ]]'
+    base="http://${app_ip}:8080/receiver/${number}"
+    check "receiver ${number}: the map is the page of this app" \
+        'ingress "${base}/tar1090/" | grep -q "<title>tar1090"'
+    check "receiver ${number}: its aircraft are passed on as JSON, marked not to be run" \
+        '[[ "$(ingress -o /dev/null -D - "${base}/tar1090/data/receiver.json" | tr -d "\r" | grep -i -c -E "^(HTTP/1.1 200 OK|content-type: application/json|content-security-policy: sandbox; default-src .none.|x-content-type-options: nosniff)$")" == "4" ]]'
+    check "receiver ${number}: nothing else of that receiver is passed on" \
+        '[[ "$(ingress -o /dev/null -w "%{http_code}" "${base}/")$(ingress -o /dev/null -w "%{http_code}" "${base}/graphs1090/graphs/")" == "404404" ]]'
+    check "receiver ${number}: not on port 8081" \
+        '[[ "$(in_app curl -s -o /dev/null -m 5 -w "%{http_code}" "localhost:8081/receiver/${number}/tar1090/")" == "404" ]]'
 done
-echo "  info  receivers with their own pages: ${pages:-none}"
+echo "  info  receivers with a map of their own: ${pages:-none}"
 echo "  info  graphs stored in /data: $(in_app bash -c 'du -sh /data/graphs1090 2>/dev/null | cut -f1')"
 echo "  info  MLAT: $(jq -r '.mlat.status + " - " + .mlat.message' <<<"${status}")"
 

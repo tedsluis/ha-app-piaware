@@ -165,7 +165,7 @@ wait_for_log "Option 'extra_sources' entry 1 is not used: 'host' is not a host n
 wait_for_log "Option 'extra_sources' entry 3 is not used: 'name' is longer than 40 characters" 5
 wait_for_log "Starting dump1090-fa without a receiver" 60
 wait_for_log "Map: adding the aircraft of 192.0.2.9:30005" 60
-wait_for_log "Receiver pages: 192.0.2.9:8080 is shown under receiver/2/" 5
+wait_for_log "Receiver pages: the data of 192.0.2.9:8080 is shown under receiver/2/" 5
 wait_for_log "Starting piaware" 60
 logged "Map: adding the aircraft of 192.0.2.10" && fail "the entry with the long name is used"
 logged "The configuration is not valid" && fail "a wrong extra source stops the app"

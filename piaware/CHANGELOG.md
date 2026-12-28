@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.12.0
+
+The tabs of another receiver no longer show its own pages. Existing
+installations need no action, but the tabs look different.
+
+**Changed behaviour**
+
+- A tab of another receiver now shows the map (tar1090) and the graphs page
+  of this app, filled with the data of that receiver. Until now the app
+  passed on the pages of the other receiver as they were. Behind Home
+  Assistant a script on such a page could act as the administrator who was
+  logged in; now no page and no script of the other receiver reaches the
+  browser.
+- Only three things are fetched from the other receiver: `data/` and
+  `chunks/` for the map and the images of the graphs. Every answer gets its
+  type from the path, is marked so that the browser does not run it, and
+  loses headers such as `Set-Cookie`.
+- `web_path` now names the folder that holds `data/` on the other receiver.
+  A value that worked before still works (`/skyaware/` for the PiAware SD
+  card image, nothing for ultrafeeder).
+- Settings made in the map of the other receiver are not used on the tab, and
+  SkyAware of another receiver is not shown any more.
+- A receiver page for this machine itself, Home Assistant or the Supervisor
+  is refused, with a line in the log.
+
+**Other changes**
+
+- A host name with an IPv4 and an IPv6 address is used by its IPv4 address.
+- An answer of another receiver is passed on as it comes and is not stored
+  first.
+- The web server no longer follows symbolic links, and every answer carries
+  `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, also
+  on port 8081.
+- The test of these pages opens them in a real browser, with a stand-in
+  receiver that answers with a page that runs a script.
+
 ## 0.11.0
 
 The app recovers by itself. Existing installations need no action. From this
