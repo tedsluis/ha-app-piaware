@@ -157,7 +157,7 @@ for number in ${pages}; do
     check "receiver ${number}: the map is the page of this app" \
         'ingress "${base}/tar1090/" | grep -q "<title>tar1090"'
     check "receiver ${number}: its aircraft are passed on as JSON, marked not to be run" \
-        '[[ "$(ingress -o /dev/null -D - "${base}/tar1090/data/receiver.json" | tr -d "\r" | grep -i -c -E "^(HTTP/1.1 200|content-type: application/json|content-security-policy: sandbox; default-src .none.|x-content-type-options: nosniff)$")" == "4" ]]'
+        '[[ "$(ingress -o /dev/null -D - "${base}/tar1090/data/receiver.json" | tr -d "\r" | grep -i -c -E "^(HTTP/1.1 200 OK|content-type: application/json|content-security-policy: sandbox; default-src .none.|x-content-type-options: nosniff)$")" == "4" ]]'
     check "receiver ${number}: nothing else of that receiver is passed on" \
         '[[ "$(ingress -o /dev/null -w "%{http_code}" "${base}/")$(ingress -o /dev/null -w "%{http_code}" "${base}/graphs1090/graphs/")" == "404404" ]]'
     check "receiver ${number}: not on port 8081" \
