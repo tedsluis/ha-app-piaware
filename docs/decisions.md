@@ -857,6 +857,8 @@ that are not root, all without capabilities and with no-new-privileges; none of 
 service users can open the socket; a killed web server returns after 5 seconds; a stop
 takes 5 seconds; the graphs record the same series as the running app.
 
-Open: whether `homeassistant_api` stays (D10). Without it the app has no administrator
-access at all, and the position comes from the options or from FlightAware only.
+**`homeassistant_api` stays** (D10), decided by the owner on 2026-12-28 after the trial.
+Only the start script, as root, can use it; no service can reach the socket or the token.
+Without it the position would come from the options or from FlightAware only. The
+remaining risk is in `DOCS.md`.
 
