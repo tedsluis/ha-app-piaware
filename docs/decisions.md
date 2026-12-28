@@ -96,6 +96,9 @@ app act as an administrator on Core. Accepted because the security rating does n
 the token never leaves the container and the app makes no other call. Approved by the owner
 on 2026-12-23.
 
+Corrected in D39 (0.13.0): besides the token there is a socket of the Supervisor in every
+app, which needs no token. The request now goes over that socket.
+
 ## D11. Backup mode — decided
 
 `backup: hot`. `/data` holds only the feeder ID, the cached location and the options; none
@@ -180,8 +183,9 @@ of the Home Assistant page, not the ingress path with its token.
 - **The Supervisor loads a profile only on install and update**, not on rebuild. A changed
   profile therefore needs a new version. Once, the first start after such an update still
   failed and a second start worked (0.4.0 to 0.4.1); to be checked again in phase 7.
-- **Decoder user (D18).** With the stick the decoder keeps uid 0, because the USB device
-  nodes are `root:root 0664` and belong to the host. It starts through
+- **Decoder user (D18).** Replaced by D39 (0.13.0): the decoder is the user `dump1090`
+  with the group of the device files. Until 0.12.0: with the stick the decoder keeps uid 0,
+  because the USB device nodes are `root:root 0664` and belong to the host. It starts through
   `setpriv --bounding-set -all --inh-caps -all --no-new-privs`: no capabilities at all.
   Detaching the kernel driver works without capabilities. All other long-running processes
   run as `piaware`, `www-data`, `dump1090` (external) or `nobody`.
@@ -796,3 +800,63 @@ replaced `Host`, streaming (`/tmp` grew by 900 MB in eight seconds), the symlink
 
 Not done: showing SkyAware with the data of another receiver; a switch to get the old
 behaviour back.
+
+## D39. Hardening: no service is root, and none can become it — decided (2026-12-28)
+
+Approved by the owner (review findings SEC-001, SEC-002, SEC-004 and SEC-005).
+
+**The socket of the Supervisor.** Every app gets `/run/supervisor/api/supervisor.sock`
+(`root`, mode 600). The Supervisor knows the app by the socket and asks for no token; with
+`homeassistant_api` that is administrator access to Home Assistant. Removing the token from
+the environment of the services (D25) therefore protected against a service user, not
+against a process with uid 0. Until 0.12.0 the decoder for a stick was such a process, held
+back only by its AppArmor profile.
+
+What 0.13.0 does:
+
+- **The decoder is never root.** `run-decoder` starts it as `dump1090` with the groups of
+  the USB device files (on Home Assistant OS: group 0, mode 664), without capabilities and
+  with no-new-privileges. The run script looks the groups up at every start, because the
+  decoder profile cannot run a program to do so and a replugged stick has a new device
+  file. Tried on a Home Assistant Yellow: the decoder opened the stick and received as
+  uid 100 with groups 0 and 46; after the stick was pulled and put back it opened the new
+  device file at the next attempt.
+- **Every service** starts through `as-user`: `setpriv` with the groups of the user, an
+  empty bounding set and no-new-privileges. Before, `s6-setuidgid` only changed the user.
+- **No setuid or setgid bit** is left in the image (twelve programs had one, among them
+  `su`, `mount` and a helper of s6-overlay that is only used when the container does not
+  start as root).
+- **The location** is asked over the socket when there is one, else with the token; with
+  neither, the log says that Home Assistant cannot be asked. The Supervisor has marked the
+  path with the token as old.
+- **The main AppArmor profile** is narrower: no USB device files (only their folders, to
+  read the group), nothing in `/run` can be run except what s6-overlay keeps there,
+  signals and sockets only between the processes of the app and from the container
+  runtime, of `/sys` only `class`, `devices`, `block`, `bus` and `fs/cgroup`, and `/home`,
+  `/root` and `/dev/full` are gone.
+
+Kept, against the advice of the review:
+
+- `capability setpcap` stays in the profile: `setpriv` needs it to empty the bounding set.
+- `/proc` stays readable. collectd, piaware, the health check and the scripts read many
+  files there; narrowing it needs a trial of its own.
+- The decoder can still open every USB device: Home Assistant gives an app with `usb: true`
+  all of them, with one group for all device files, and AppArmor cannot tell them apart.
+  What is gained is that the decoder cannot reach the socket. In `DOCS.md`.
+
+**AppArmor denials are not logged on Home Assistant OS.** Found during the trial: four
+actions that the new profile refuses (open a USB device file from the main profile, run a
+script in `/run/piaware-app`, read `/root`, read `/sys/firmware`) were refused and left no
+line in the kernel log. "No AppArmor denials" in earlier trials of this app was therefore
+no evidence. What counts is what works: the device test, the pages, a stop and a start,
+and the same series in the graphs as the running app. `tests/device.sh` proves the
+refusals themselves by trying them (`--deny`).
+
+Tried on the Yellow (2026-12-28): next to the running app, and on the stick. 28 processes
+that are not root, all without capabilities and with no-new-privileges; none of the six
+service users can open the socket; a killed web server returns after 5 seconds; a stop
+takes 5 seconds; the graphs record the same series as the running app.
+
+Open: whether `homeassistant_api` stays (D10). Without it the app has no administrator
+access at all, and the position comes from the options or from FlightAware only.
+
