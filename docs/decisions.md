@@ -306,7 +306,7 @@ of the Home Assistant page, not the ingress path with its token.
 
 ## D23. Hardening results — decided (phase 5)
 
-**Status now:** changed by D25 (child profile), D37 (health) and D39 (decoder user, narrower profile); two statements are corrected in D41 (the ingress header, and what "does not log denials" means).
+**Status now:** changed by D25 (child profile), D37 (health) and D39 (decoder user, narrower profile); two statements are corrected in D41 (the ingress header, and "does not log denials": it does, in the audit journal).
 
 - **AppArmor (D16).** `piaware/apparmor.txt` lists what the app may do; there is no blanket
   `file,` rule. The image is read-only for the app, writes go to `/data`, `/tmp`, `/run` and
@@ -890,7 +890,7 @@ behaviour back.
 
 ## D39. Hardening: no program of a service runs as root, and none can become it — decided (2026-12-28)
 
-**Status now:** valid. D41 makes the statement about denials precise and stops the token from being issued.
+**Status now:** valid, except the paragraph "AppArmor denials are not logged": they are logged, in the audit journal, see D41. D41 also stops the token from being issued.
 
 Approved by the owner (review findings SEC-001, SEC-002, SEC-004 and SEC-005).
 
@@ -1010,11 +1010,19 @@ Corrections to earlier decisions:
 - **D23, ingress header.** Since Home Assistant 2026.12 Core sends both
   `X-Forwarded-Prefix` and `X-Ingress-Path`; the second is deprecated and goes in
   2027.12. The app needs neither and removes both from what it passes on.
-- **D23 and D39, denials.** "Home Assistant OS does not log AppArmor denials" means: on
-  the Yellow (Home Assistant OS 18.5) a refused action leaves no line in the kernel log
-  and none in the audit part of the journal, which is empty there. Checked on 2026-12-28
-  for the four refusals of D39. The kernel is built with audit support, so another
-  version or machine may differ; the conclusion of D39 stands either way.
+- **D23 and D39, denials.** Corrected on 2026-12-29; versions 0.14.1 and older say
+  otherwise here. Home Assistant OS does log AppArmor denials: not in the kernel log,
+  but in the audit part of the journal. The check of 2026-12-28 that called that part
+  empty was wrong: it ran `journalctl` on a login that does not have that program, and
+  an empty answer was read as "no lines". Read through the Supervisor
+  (`/host/logs/identifiers/audit`) on the Yellow, the journal holds the denials of this
+  app. For the installed app they are: collectd's Python trying to write `__pycache__`
+  in the image, `chmod` of `/var/cache/fontconfig` and the capability `fsetid` for it,
+  the decoder reading `/etc/gai.conf`, and what `tests/device.sh` provokes on purpose
+  (`find` over the image, the refusals of `--deny`, reading `/proc` of the decoder).
+  None of these breaks a function. So "no denials" in the kernel log was never
+  evidence (D39 is right about that), but the audit journal is, and a trial of a
+  changed profile has to read it.
 - **D23, loading the profile.** The Supervisor loads the profile on install and update,
   and also when an app is restored from a backup; not on rebuild.
 - **D21, `breaking_versions`.** Supervisor 2026.12.4 reads the list of the installed
