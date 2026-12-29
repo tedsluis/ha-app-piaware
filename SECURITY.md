@@ -30,6 +30,6 @@ makes such a problem reachable.
 ## Known risks
 
 The documentation describes the risks that are accepted by design, among them
-the pages of other receivers that run inside Home Assistant. See "The own
-pages of another receiver" and "Known limitations" in
+the data of other receivers that the map of this app draws inside Home
+Assistant. See "A map and graphs per receiver" and "Known limitations" in
 [piaware/DOCS.md](piaware/DOCS.md).

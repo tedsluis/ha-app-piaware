@@ -73,4 +73,10 @@ case "${receiver_type}" in
         exec /usr/local/lib/piaware-app/run-decoder external "${args[@]}" \
             > >(exec /usr/local/lib/piaware-app/as-user nobody /usr/local/lib/piaware-app/log-filter) 2>&1
         ;;
+    *)
+        # init-config refuses every other value; the finish script stops the
+        # app on this exit code
+        bashio::log.fatal "Unknown receiver type '${receiver_type}'"
+        exit 64
+        ;;
 esac

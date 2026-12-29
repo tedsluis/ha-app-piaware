@@ -30,15 +30,15 @@ used with a stick.
 
 ## Installation
 
-1. Go to **Settings > Apps > App store**, open the menu at the top right,
-   choose **Repositories** and add
+1. Go to **Settings > Apps > Install app** (the app store), open the menu at
+   the top right, choose **Repositories** and add
    `https://github.com/tedsluis/ha-app-piaware`.
 2. Open **PiAware** in the store and choose **Install**. The image is
    downloaded; nothing is built on your machine.
 3. Plug in the stick. If you have more than one RTL-SDR stick, fill in
    `device_serial` on the **Configuration** tab (see below).
-4. Start the app. Switch on **Start on boot** and **Watchdog** on the Info
-   tab.
+4. Start the app. Switch on **Watchdog** on the Info tab; **Start on boot**
+   is on already.
 5. Open the **Log** tab. A good start shows, in this order:
    - `Starting dump1090-fa with the RTL-SDR stick`
    - `rtlsdr: using device #0: ...` and often `Detached kernel driver`
@@ -54,7 +54,7 @@ The page in the sidebar has two maps and the graphs:
 
 - **All receivers** is tar1090. It shows this receiver and, if you added any,
   the extra receivers (see "More receivers on one map"), with the tracks of
-  the last hours.
+  the last hour.
 - **This receiver** is SkyAware, the map as FlightAware makes it, with the
   state of the connection to FlightAware and of MLAT, and the button to claim
   the feeder.
@@ -70,9 +70,10 @@ A new installation gets a new feeder ID from FlightAware and logs in as
 1. Log in at flightaware.com in the browser, on the same network as Home
    Assistant.
 2. Open PiAware in the sidebar, choose **This receiver** and use the button
-   **Claim this feeder on FlightAware**, or go to
-   `https://flightaware.com/adsb/piaware/claim`.
-   FlightAware finds the receiver by the public address of your connection.
+   **Claim this feeder on FlightAware**. The button is there while the feeder
+   is not claimed, and it names the feeder to FlightAware. Without the button,
+   go to `https://flightaware.com/adsb/piaware/claim`: FlightAware then looks
+   for a receiver at the public address of your connection.
 3. Restart the app. The log now shows
    `logged in to FlightAware as user <your name>` and the address of your
    statistics page.
@@ -87,7 +88,8 @@ a restore from a backup. The log only ever shows the first eight characters.
 
 To use an existing feeder ID (from a Raspberry Pi with PiAware, or from an
 earlier installation of this app), fill it in as `feeder_id` before the first
-start.
+start. Stop the installation that used the ID before: two feeders with one ID
+at the same time disturb each other's statistics and MLAT.
 
 ## Position and MLAT
 
@@ -98,8 +100,9 @@ There are two positions, and they are independent:
   Assistant, and after that the location you set at FlightAware.
 - **For multilateration (MLAT)** FlightAware uses the position and the antenna
   height that you set on flightaware.com: My ADS-B, the gear icon of your
-  site, **Location** and **Height**. Be precise, to within about ten metres,
-  and switch MLAT on there. The app cannot set this for you.
+  site, **Location** and **Height**. Be as precise as you can: MLAT computes
+  with the place of the antenna itself. Switch MLAT on there. The app cannot
+  set this for you.
 
 After a change at FlightAware, restart the app. In SkyAware (**This receiver**) the MLAT indicator
 turns amber while the receiver synchronises with others and green once it
@@ -123,8 +126,8 @@ JSON that the app serves: `0` none, `1` rounded (the default), `2` exact.
 | `allow_mlat` | on | Take part in multilateration |
 | `mlat_results` | on | Show MLAT results on the map |
 | `json_location_accuracy` | `1` | Precision of the receiver position in the JSON: 0, 1 or 2 |
-| `log_level` | `info` | How much the scripts of the app write to its log. `warning` leaves out their `INFO` lines; `debug` and `trace` add nothing. The lines of piaware, the decoders and the other programs are always shown |
-| `extra_sources` | empty | Other receivers to add to the map of all receivers; see "More receivers on one map" |
+| `log_level` | `info` | How much the scripts of the app write to its log. `warning` leaves out their `INFO` lines; `debug` and `trace` add next to nothing. `error` and `fatal` also hide the warnings that this page tells you to look for: do not use them. The lines of piaware, the decoders and the other programs are always shown |
+| `extra_sources` | empty | Other receivers to add to the map of all receivers, at most 8; see "More receivers on one map" |
 
 The app checks the options when it starts. If one is wrong, the log names the
 option and what is wrong with it, and the app stops. The exception is
@@ -150,9 +153,10 @@ is the default of the FlightAware packages and of the PiAware SD card image.
 1. Stop piaware on the other machine, so that the same aircraft are not sent
    to FlightAware twice under two feeders:
    `sudo systemctl disable --now piaware`. Leave `dump1090-fa` running.
-2. To keep the statistics of that receiver, copy its feeder ID
-   (`piaware-config -show feeder-id` on the other machine) to the option
-   `feeder_id` of this app.
+2. To keep the statistics of that receiver, copy its feeder ID to the option
+   `feeder_id` of this app. On the other machine it is in the file
+   `/var/cache/piaware/feeder_id` (`sudo cat /var/cache/piaware/feeder_id`),
+   and on your FlightAware statistics page.
 3. Set `receiver_type` to `external`, `external_host` to the address of the
    other machine (give it a fixed address) and leave `external_port` at
    `30005`.
@@ -164,8 +168,9 @@ is the default of the FlightAware packages and of the PiAware SD card image.
 The source must be one receiver of your own, with its own Beast output. Do not
 use a source that already combines several receivers (a readsb or ultrafeeder
 that collects other inputs, or a feed of someone else): everything that arrives
-here is sent to FlightAware under your feeder, which its terms do not allow for
-data of others, and MLAT becomes unstable (the log then shows
+here is sent to FlightAware under your feeder, and FlightAware does not allow
+data from third party sources to be fed (see its MLAT results licence under
+"Licences and sources"). MLAT also becomes unstable (the log then shows
 `Out-of-order timestamps`).
 
 When the other machine disappears without closing the connection, for example
@@ -196,6 +201,9 @@ show its aircraft together with those of this receiver. Add it to
 | `port` | Its Beast output port. `30005` when left out |
 | `mlat_port` | Optional: the port where it offers its MLAT results in Beast format. `30105` for piaware, `31005` for the MLAT hub of ultrafeeder |
 
+At most 8 receivers can be added; a ninth entry is left out, with a warning in
+the log.
+
 This is for the map only, and it differs from `receiver_type: external`:
 
 - Each receiver keeps feeding FlightAware by itself, with its own feeder ID,
@@ -215,8 +223,23 @@ itself, and do not add a source that is already a combination of receivers.
 When an extra source is away, the log says so
 (`Map: no data from <host>:<port>`), the map shows the remaining receivers,
 and the app picks the source up again within half a minute after it returns.
-Distances and range rings on the map are measured from the position of this
-receiver.
+
+What the combined map is and is not:
+
+- Distances and range rings are measured from the position of this receiver.
+- An aircraft that several receivers hear is shown once, but the numbers of
+  messages are sums, and the signal strength is that of whichever receiver
+  heard it last. Use **This receiver** or the tab of one receiver to judge a
+  single antenna.
+- Positions further than 360 nautical miles from this receiver are dropped.
+- MLAT positions are shown as they arrive, on both maps, including those of
+  aircraft that the MLAT network made anonymous because they are blocked from
+  public display.
+- The combined map is for your own household. The MLAT results on it come
+  from FlightAware (and, for an extra source, from the network that computed
+  them) under terms that allow combining them with other data only for your
+  personal, non-commercial use; see "Licences and sources". Do not publish
+  this map or its data.
 
 ### A map and graphs per receiver
 
@@ -302,9 +325,9 @@ first start; the longer periods fill up with time.
 - The system graphs show the whole machine, not only this app. The disk graph
   needs a disk with a usual name (`mmcblk0`, `sda`, `nvme0n1`); the temperature
   graph needs `/sys/class/thermal/thermal_zone0`.
-- To start again with empty graphs: stop the app, remove the folder
-  `graphs1090` from the data of the app (for example by removing and
-  installing the app, which also removes the feeder ID; note it first).
+- To start again with empty graphs, remove the app and install it again;
+  there is no other supported way. That also removes the feeder ID: note it
+  first and fill it in as `feeder_id`.
 
 ## When something goes wrong: what the app does itself
 
@@ -313,9 +336,10 @@ first start; the longer periods fill up with time.
 | The stick is unplugged, or cannot be opened | Keeps running and tries again: after 5, 10, 20 seconds and so on, then every 5 minutes, for as long as it takes. The maps of other receivers, the tabs and the graphs keep working. Plug the stick in and reception returns within 5 minutes, or at once after a restart of the app |
 | The decoder crashes | Started again, with the same growing pause |
 | The decoder runs but hears nothing for 15 minutes | A warning in the log (antenna, cable, or the external receiver), repeated every 6 hours, and a line when messages come back. Nothing is restarted |
-| piaware, the web server, the map decoder, a relay, the graphs | Each is started again by itself after a short pause, with a line in the log |
+| piaware, the web server, the map decoder, a relay, the graphs | Each is started again by itself after a short pause (5 to 60 seconds), with a line in the log: `<name> exited with code <n>, restarting in <n> seconds` |
+| The graphs cannot be saved (the disk is full) | A warning in the log, `Graphs: the statistics could not be saved`, and another attempt an hour later. The receiver keeps working |
 | The external receiver or an extra receiver is away | Tried again every 30 seconds; the log says so at once and then every 10 minutes |
-| FlightAware refuses the login | Tried again every 30 minutes; see Troubleshooting |
+| FlightAware refuses the login, or piaware cannot start | Tried again every 30 minutes; see Troubleshooting |
 
 ## Watchdog
 
@@ -325,8 +349,9 @@ data for about two minutes, when the web server no longer answers, and when
 the app has stopped. It does not restart the app while the app waits for a
 stick that is missing, and not for a decoder that runs but receives nothing
 (no antenna, an external source that is down): a restart does not help there.
-Home Assistant gives up after five attempts and then shows a repair
-notification.
+Home Assistant gives up after five attempts; the app then stays stopped until
+you start it. See "The app has stopped and stays stopped" under
+Troubleshooting.
 
 ## Network
 
@@ -335,10 +360,15 @@ No ports are open on the host by default. The map is in the sidebar. On the
 
 | Port | Use |
 |---|---|
-| 8081 | The maps and JSON without logging in to Home Assistant |
+| 8081 | The maps, the graphs and JSON without logging in to Home Assistant |
 | 30005 | Beast output of the decoder |
-| 30105 | Beast output of the MLAT results |
+| 30105 | Beast output of the MLAT results (piaware, while MLAT runs) |
 | 30003 | BaseStation (SBS) output |
+
+Port 8081 and port 30105 give MLAT results. FlightAware licenses those for
+your own, non-commercial use: do not open these ports to the internet and do
+not pass the data on to other sites; see "Licences and sources". The graphs on
+port 8081 include the system graphs of the whole machine.
 
 Inside the app more ports listen. They cannot be opened on the host, but
 Home Assistant and the other apps on the same machine can reach them, because
@@ -377,13 +407,52 @@ check `device_serial`: with a wrong serial number the stick is not found
 either. After plugging the stick in, wait 5 minutes or restart the app.
 
 **The app stops right after it starts.** An option is wrong: the log names it
-in a line that starts with `Option`, followed by `The configuration is not
-valid`. Correct it on the Configuration tab and start the app. With Watchdog
+in a line that starts with `Option` (or says that the options file cannot be
+read), followed by `The configuration is not valid`. Correct it on the Configuration tab and start the app. With Watchdog
 on, Home Assistant first tries to start the app a few times.
+
+**The app has stopped and stays stopped.** With Watchdog on, Home Assistant
+starts a stopped app again, up to five times. After that it leaves the app
+stopped. Read the last lines of the log for the reason, correct it and start
+the app yourself. A line that ends with `stopping the app` means the decoder
+was started with options it does not accept; that is an error in the app, to
+report.
+
+**The pages do not load while the app runs.** The log shows
+`The web server exited ...` or `... was killed by signal ...`, and the web
+server is started again after 5 seconds. If that repeats, the memory of the
+machine may be full: the app needs about 150 MB. The receiver and the
+feed do not depend on the web server.
 
 **A receiver is missing on the map, or its tabs are gone.** The log has
 `Option 'extra_sources' entry ... is not used` with the reason, or `Receiver
-pages: ...` when the address of that receiver could not be used.
+pages: ...` when the address of that receiver could not be used. When the
+entry is right but the other receiver cannot be reached, the log says
+`Map: no data from <host>:<port>`: check that its Beast output listens on the
+network and not only on the machine itself, and that no firewall is between.
+
+**The graphs stay empty.** The first values take a few minutes. A line that
+starts with `Graphs:` in the log says what happened to stored statistics. On a
+machine without `/sys/class/thermal/thermal_zone0` or with an unusual disk
+name, only those graphs stay empty.
+
+**Claiming does not work.** Use the button on **This receiver**; it is only
+there while the feeder is not claimed. If FlightAware says it finds no
+receiver, the browser and Home Assistant do not share one internet connection
+(a VPN, a mobile connection): then claim with the button, which does not
+depend on the address. After claiming, restart the app.
+
+**The position is missing or wrong.** `Home Assistant has no usable location`
+or `Could not read the location from Home Assistant` in the log means the app
+could not take the location of Home Assistant; it then uses the one you set at
+FlightAware. `No receiver position known` means there is none at all: the map
+has no range rings and no distances. Fill in `latitude` and `longitude`. MLAT
+does not use this position but the one you set at FlightAware.
+
+**The log says the feeder ID was removed or is not valid.** `The feeder ID
+stored in /data is not valid; piaware will request a new one` means the stored
+ID was damaged; the receiver then appears at FlightAware as a new, unclaimed
+feeder. Fill in your own ID as `feeder_id` and restart.
 
 **The tab of another receiver shows a map without aircraft.** The map is that
 of this app; the aircraft come from the other receiver. Check `web_port`, and
@@ -413,18 +482,21 @@ on, and that the feeder is claimed. Amber at quiet hours is normal.
 
 **No connection with FlightAware.** The FlightAware indicator in SkyAware is
 red, or the log repeats `Connection to adept server at ... failed`. piaware
-needs outgoing TCP port 1200 to `piaware.flightaware.com`, and DNS for that
-name. Check a firewall and a DNS filter such as Pi-hole or AdGuard.
+needs outgoing TCP port 1200 to `piaware.flightaware.com`; MLAT also sends
+UDP to a FlightAware server on a port that FlightAware chooses. Check a
+firewall and a DNS filter such as Pi-hole or AdGuard.
 
 **FlightAware refuses the login.** The log shows
 `FlightAware refused the login of piaware`. The feeder ID is not accepted:
 check the option `feeder_id`, and on the FlightAware website whether the
 feeder still exists. The app tries again every 30 minutes and at every start;
-the maps keep working meanwhile.
+the maps keep working meanwhile. `piaware could not start (exit code 6)` is
+handled the same way.
 
-**The map has no background.** The map tiles come from the internet
-(OpenStreetMap and others), straight to your browser. A DNS filter or browser
-extension that blocks them leaves an empty map with aircraft on it.
+**The map has no background, or no photo of the aircraft.** The map tiles and
+the photos come from the internet, straight to your browser; see "What your
+browser fetches from others". A DNS filter or browser extension that blocks
+them leaves an empty map with aircraft on it.
 
 **After an update the app does not start.** Read the log and start the app
 once more. If it keeps failing, restore the backup that Home Assistant offered
@@ -443,7 +515,7 @@ to make before the update.
 - 1090 MHz only: no UAT (978 MHz), no second stick, no bias tee switch.
 - tar1090 runs on dump1090-fa. Its history of several days and its heatmap
   need another decoder (readsb) and are not available; the tracks of the last
-  hours are, and they start again when the app restarts.
+  hour are, and they start again when the app restarts.
 - Aircraft types and registrations on the tar1090 map come from a database in
   the image, made from the Mictronics aircraft database alone. It is as old as
   the version of the app; new aircraft show up without type until an update.
@@ -453,13 +525,19 @@ to make before the update.
   do. Military aircraft are marked only when the database marks them.
 - The tabs of another receiver show the map and the graphs page of this app
   with the data of that receiver, not its own pages.
+- At most 8 extra receivers.
+- The app needs about 150 MB of memory (121 MB measured on a Home Assistant
+  Yellow with one extra receiver), of which about 25 MB for the statistics of
+  the graphs.
 - The graphs have no settings: units (nautical miles, Celsius) and colours are
   the defaults of graphs1090.
 - piaware cannot update or restart itself here; updates come as a new version
   of the app.
-- A changed position at FlightAware is picked up at the next start of the app.
+- A changed position at FlightAware or in Home Assistant is picked up at the
+  next start of the app.
 - The receiver position is only as private as `json_location_accuracy` and the
-  ports you open: on port 8081 everyone on your network can read it.
+  ports you open: on port 8081 everyone on your network can read it, and the
+  graphs of the whole machine too.
 - The log never shows a full feeder ID or the receiver position. It does show
   the FlightAware user name the feeder is claimed by and the address of its
   statistics page, as piaware prints them; `/status.json` on port 8081 has
@@ -469,9 +547,34 @@ to make before the update.
   an external receiver, adds it to what this app feeds to FlightAware. Only
   install apps you trust; the same holds for a PiAware installed in the usual
   way.
-- The app asks Home Assistant for its location once at each start. For that it
-  has access to the Home Assistant API; it makes no other call.
 - The map needs internet for its background.
+
+## What your browser fetches from others
+
+The app itself connects to FlightAware only. The pages in your browser fetch
+more, straight from your browser, so those services see your internet address
+and what was asked:
+
+- **Map tiles.** Both maps start with OpenStreetMap
+  (`tile.openstreetmap.org`). Its usage policy asks for a referrer, so the
+  browser tells the tile server the address of the page, without the path:
+  for the sidebar page that is the address of your Home Assistant. The tiles
+  asked for show roughly where you look, and so where the receiver is.
+- **Aircraft photos.** When you select an aircraft on a tar1090 map (**All
+  receivers** and the tabs of other receivers), the map asks
+  `api.planespotters.net` for a photo, with the address (hex), registration
+  and type of that aircraft, and then loads the picture from the address that
+  service returns. The app has no setting for this; a browser extension or a
+  DNS filter that blocks `planespotters.net` stops it.
+- **Only when you choose them in a map:** other map layers and overlays
+  (among them `openstreetmap.de`, `openfreemap.org`, `cartocdn.com`,
+  `arcgisonline.com`, `rainviewer.com`, `mesonet.agron.iastate.edu`,
+  `maps.dwd.de`, NASA GIBS and `raw.githubusercontent.com`), and in tar1090
+  the route lookup at `adsb.im` when you switch it on.
+- **Links.** SkyAware links to pages of flightaware.com and airframes.org for
+  an aircraft; they open only when you click them.
+
+The graphs page fetches nothing from others.
 
 ## Removing
 
@@ -487,7 +590,7 @@ as the app stops.
 
 ## Moving from a local install to the repository
 
-The app in the folder `/addons` and the app from the GitHub repository are two
+The app in the folder for local apps (`/local_apps`, formerly `/addons`) and the app from the GitHub repository are two
 different apps for Home Assistant, each with its own data. Only one of them can
 use the stick. The feeder ID moves with the option `feeder_id`:
 
@@ -505,23 +608,25 @@ The internal host name changes from `local-piaware` to `367a24ff-piaware`.
 ## Licences and sources
 
 The app itself (this repository) is under the MIT licence. The image contains
-software of others, unchanged except where noted:
+software of others. What the build changes in it is listed below the table.
 
 | Software | Licence | Source |
 |---|---|---|
-| piaware 11.1 (with faup978 of dump978, not used) | BSD-2-Clause | <https://github.com/flightaware/piaware> |
-| dump1090-fa 11.1 with SkyAware | GPL-2.0-or-later, parts BSD-3-Clause | <https://github.com/flightaware/dump1090> |
-| mlat-client 0.2.13 (in piaware) | GPL-3.0-or-later | <https://github.com/mutability/mlat-client> |
+| piaware 11.1 | BSD-2-Clause | <https://github.com/flightaware/piaware>, built with <https://github.com/flightaware/piaware_builder> |
+| faup978 of dump978 11.1 (in piaware, not used) | BSD-2-Clause | <https://github.com/flightaware/dump978> |
+| dump1090-fa 11.1 with SkyAware | GPL-2.0-or-later, parts BSD-3-Clause. Inside SkyAware: OpenLayers (BSD-2-Clause), jQuery and jQuery UI (MIT), the layer switcher (MIT), the flags (CC-BY-SA-3.0) and the aircraft markers (CC-BY-SA-3.0 and CC-BY-3.0); see `/usr/share/doc/dump1090-fa/copyright` | <https://github.com/flightaware/dump1090> |
+| mlat-client 0.2.13 (in piaware), a program frozen with cx_Freeze together with the Python runtime | GPL-3.0-or-later; cx_Freeze and the Python runtime under the Python Software Foundation licence | <https://github.com/mutability/mlat-client> |
 | tcllauncher 1.10 (in piaware) | BSD-3-Clause | <https://github.com/flightaware/tcllauncher> |
 | rtl-sdr and librtlsdr | GPL-2.0-or-later | Debian package `rtl-sdr` |
 | tar1090 (a commit of its master branch, see the `Dockerfile`) | GPL-2.0-or-later, bundled libraries under their own licences | <https://github.com/wiedehopf/tar1090> |
 | Aircraft database for tar1090 (a commit, see the `Dockerfile`) | Open Data Commons Attribution License. Contains information from the [Mictronics aircraft database](https://github.com/Mictronics/aircraft-database), which is made available under the [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/); converted to the file layout of tar1090 by `build/aircraft-db.py`, nothing added | <https://github.com/Mictronics/aircraft-database> |
 | graphs1090 (a commit of its master branch, see the `Dockerfile`) | MIT | <https://github.com/wiedehopf/graphs1090> |
-| collectd, rrdtool | GPL-2.0, GPL-2.0-or-later | Debian packages `collectd-core`, `rrdtool` |
+| collectd | MIT (the daemon) and GPL-2.0-only or GPL-2.0-or-later (the plugins) | Debian package `collectd-core` |
+| rrdtool | GPL-2.0-or-later, with an exception for free software | Debian package `rrdtool` |
 | DejaVu fonts | Bitstream Vera licence | Debian package `fonts-dejavu-core` |
 | lighttpd | BSD-3-Clause | Debian package `lighttpd` |
 | procps | GPL-2.0-or-later, LGPL-2.1-or-later | Debian package `procps` |
-| socat | GPL-2.0 | Debian package `socat` |
+| socat | GPL-2.0-only, with an exception for OpenSSL | Debian package `socat` |
 | Base image with s6-overlay, bashio and tempio | Apache-2.0, ISC, MIT | <https://github.com/home-assistant/docker-base> |
 | Debian 13 (trixie) | various | <https://www.debian.org> |
 
@@ -545,20 +650,37 @@ packages. The build makes two changes to SkyAware: `status.json` is
 requested with a relative address, and the page sends a referrer to the map
 tile servers. tar1090 gets that same referrer setting and the folder name of
 the aircraft database, and is otherwise unchanged. The three changed files say
-so in their last line. A bitstream for the bladeRF
-radio that comes with dump1090-fa is removed. All of this is in the `Dockerfile` in this repository, which is the
-complete recipe for the image.
+so in their last line, with the date of the build. Also: a bitstream for the
+bladeRF radio that comes with dump1090-fa and the init scripts of the
+FlightAware packages are removed; the settings file and the collectd
+configuration of graphs1090 are adapted (statistics in memory, log to the
+container log) and the collectd plugins it does not use are removed; and no
+program keeps a setuid or setgid bit. All of this is in the `Dockerfile` in
+this repository, which is the complete recipe for the image.
 
 MLAT positions come from FlightAware under its
-[MLAT results licence](https://github.com/flightaware/piaware/blob/master/MLAT-RESULTS-LICENSE.md):
-for your own, non-commercial use. Do not pass them on to other sites or the
-public, for example through the Beast or JSON ports of this app. The same
-holds for the MLAT results of an extra source, under the terms of the network
-that computed them.
+[MLAT results licence](https://github.com/flightaware/piaware/blob/master/MLAT-RESULTS-LICENSE.md).
+Read it; in short:
 
-FlightAware, PiAware and SkyAware are trademarks of FlightAware, LLC; this app
-is not made, endorsed or supported by FlightAware. Feeding is subject to
-FlightAware's terms.
+- They are for your personal, non-commercial use, for as long as you feed
+  FlightAware.
+- You may share the SkyAware page with others. You may not pass the results
+  on for commercial use or to the general public in formats such as JSON,
+  Beast or BaseStation: so not through port 8081, 30105 or 30106 of this app.
+- Combining them with other data sources is allowed for your personal,
+  non-commercial purposes only. The map **All receivers** and
+  `/combined/data/` are such a combination.
+- Nothing but Mode A/C/S and ADS-B that your own receiver heard may be fed to
+  FlightAware: no MLAT results and no data of third parties. The app keeps
+  both away from what it feeds.
+
+The MLAT results of an extra source come under the terms of the network that
+computed them.
+
+FlightAware, PiAware and SkyAware are trademarks of FlightAware, LLC
+(FlightAware's terms of use list them as FlightAware®, FlightAware PiAware™
+and SkyAware®); this app is not made, endorsed or supported by FlightAware.
+Feeding is subject to FlightAware's terms.
 
 ## Support
 

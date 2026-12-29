@@ -4,14 +4,17 @@ configuration:
     name: Feeder ID
     description: >-
       An existing FlightAware feeder ID. Leave empty to use the ID stored by this app, or to get a new one.
+      Stop the installation that used this ID before. Treat the ID like a password.
   latitude:
     name: Latitude
     description: >-
-      Latitude of the receiver in decimal degrees. Leave empty to use the location of Home Assistant.
+      Latitude of the receiver in decimal degrees. Fill in both latitude and longitude, or neither. Leave
+      empty to use the location of Home Assistant.
   longitude:
     name: Longitude
     description: >-
-      Longitude of the receiver in decimal degrees. Leave empty to use the location of Home Assistant.
+      Longitude of the receiver in decimal degrees. Fill in both latitude and longitude, or neither. Leave
+      empty to use the location of Home Assistant.
   receiver_type:
     name: Receiver type
     description: >-
@@ -23,7 +26,7 @@ configuration:
   external_port:
     name: External port
     description: >-
-      Port of the Beast source. Only used with an external receiver.
+      Port of the Beast source, 30005 when left empty. Only used with an external receiver.
   device_serial:
     name: Stick serial number
     description: >-
@@ -51,11 +54,12 @@ configuration:
   log_level:
     name: Log level
     description: >-
-      How much the app writes to its log.
+      How much the scripts of the app write to its log. Leave it at info or warning: error and fatal hide
+      the warnings that the documentation tells you to look for.
   extra_sources:
     name: Extra receivers on the map
     description: >-
-      Other receivers whose aircraft are added to the map of all receivers: host, port (the Beast port,
+      Other receivers, at most 8, whose aircraft are added to the map of all receivers: host, port (the Beast port,
       30005 when left out) and optionally mlat_port (the port with its MLAT results). Only for the map;
       nothing of it goes to FlightAware. With web_port (the port of that receiver's own web pages) the
       app adds tabs, labelled with name, with a map of only its aircraft and with its graphs. The pages
@@ -89,7 +93,7 @@ configuration:
         description: >-
           Folder that holds data/ when that is not "/", for example /skyaware/. Needs the web port.
 network:
-  8081/tcp: The maps and JSON without Home Assistant login
+  8081/tcp: The maps, the graphs and JSON without Home Assistant login
   30005/tcp: Beast output of the decoder
-  30105/tcp: Beast output of the MLAT results
+  30105/tcp: Beast output of the MLAT results (for your own use only)
   30003/tcp: BaseStation (SBS) output of the decoder

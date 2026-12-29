@@ -156,6 +156,12 @@ http_body() {
         --entrypoint curl "${IMAGE}" -s -m 10 "$2" || true
 }
 
+# json_fields: the names of the fields in the JSON on stdin, two levels deep,
+# one per line. Values and the entries of lists do not count.
+json_fields() {
+    jq -r '[paths | map(select(type == "string")) | select(length > 0 and length <= 2) | join(".")] | unique | .[]'
+}
+
 # process_user <pattern>: user name of the first process whose command line matches.
 # Reads /proc, because under qemu the process name is that of the emulator.
 process_user() {

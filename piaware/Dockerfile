@@ -189,7 +189,6 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # For the notices in files that this build changes
 ARG APP_SOURCE=https://github.com/tedsluis/ha-app-piaware
-ARG APP_CHANGED=2026
 
 # The pinned sources, set before the first FROM; written to SOURCES.txt below
 ARG PIAWARE_BUILDER_VERSION
@@ -239,9 +238,9 @@ RUN \
     && sed -i 's|<meta charset="utf-8"/>|&<meta name="referrer" content="strict-origin-when-cross-origin"/>|' \
         /usr/share/skyaware/html/index.html \
     # Both files are changed from what FlightAware published; they say so
-    && printf '\n%s\n' "// Modified for the Home Assistant app ${APP_SOURCE} (${APP_CHANGED}): status.json is requested with a relative address." \
+    && printf '\n%s\n' "// Modified for the Home Assistant app ${APP_SOURCE} ($(date -u +%F)): status.json is requested with a relative address." \
         >> /usr/share/skyaware/html/script.js \
-    && printf '\n%s\n' "<!-- Modified for the Home Assistant app ${APP_SOURCE} (${APP_CHANGED}): a referrer policy was added. -->" \
+    && printf '\n%s\n' "<!-- Modified for the Home Assistant app ${APP_SOURCE} ($(date -u +%F)): a referrer policy was added. -->" \
         >> /usr/share/skyaware/html/index.html \
     && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
@@ -282,7 +281,7 @@ RUN \
     && sed -i "s|let databaseFolder = \"db2\";|let databaseFolder = \"db-${AIRCRAFT_DB_COMMIT:0:8}\";|" \
         /usr/local/share/tar1090/html/index.html \
     # The page is changed from what tar1090 published; it says so
-    && printf '\n%s\n' "<!-- Modified for the Home Assistant app ${APP_SOURCE} (${APP_CHANGED}): a referrer policy was added and the folder of the aircraft database was set. -->" \
+    && printf '\n%s\n' "<!-- Modified for the Home Assistant app ${APP_SOURCE} ($(date -u +%F)): a referrer policy was added and the folder of the aircraft database was set. -->" \
         >> /usr/local/share/tar1090/html/index.html
 
 # graphs1090: collectd stores the statistics of the receiving decoder and of the
@@ -414,4 +413,4 @@ LABEL \
     org.opencontainers.image.title="Home Assistant App: PiAware" \
     org.opencontainers.image.description="Unofficial app: an ADS-B receiver (dump1090-fa) that feeds FlightAware, with the SkyAware and tar1090 maps and graphs1090." \
     org.opencontainers.image.source="https://github.com/tedsluis/ha-app-piaware" \
-    org.opencontainers.image.licenses="MIT AND GPL-2.0-or-later AND GPL-3.0-or-later AND BSD-2-Clause AND BSD-3-Clause"
+    org.opencontainers.image.licenses="MIT AND GPL-2.0-or-later AND GPL-2.0-only AND GPL-3.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 AND ISC AND MPL-2.0 AND PSF-2.0 AND ODC-By-1.0 AND CC-BY-SA-3.0 AND CC-BY-3.0 AND Bitstream-Vera"

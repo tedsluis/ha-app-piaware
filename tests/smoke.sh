@@ -99,7 +99,8 @@ out="$(in_image '
     done
     grep -c "commit [0-9a-f]\{40\}$" /usr/share/doc/piaware-app/SOURCES.txt
     tail -n 1 /usr/share/skyaware/html/script.js /usr/share/skyaware/html/index.html \
-        /usr/local/share/tar1090/html/index.html | grep -c "Modified for the Home Assistant app"
+        /usr/local/share/tar1090/html/index.html \
+        | grep -c "Modified for the Home Assistant app .* ([0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}): "
     ls /etc/apt/sources.list.d/ | grep -i flightaware || true')"
 [[ "${out}" != *"missing "* ]] || fail "a licence or the list of sources is missing: ${out}"
 [[ "${out}" != *"no-copyright "* ]] || fail "a package without a copyright file: ${out}"
@@ -231,6 +232,17 @@ body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/skyaware/")"
 [[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/data/")" == "403" ]] || fail "directory listing is not refused"
 code="$(http_code 172.30.32.20 "http://${APP_IP}:8081/data/aircraft.json" -d x)"
 [[ "${code}" == "403" ]] || fail "POST gives ${code}, expected 403"
+
+step "the fixtures of the contract have the fields this image gives"
+# docs/CONTRACT.md points an integration to tests/fixtures; a field that is
+# added, renamed or dropped must show up here. Compared: the names of the
+# fields, two levels deep, of the fixtures that were made in a test container.
+for pair in /data/aircraft.json=aircraft_empty.json /data/stats.json=stats_no_receiver.json \
+    /status.json=status_offline.json /health=health.json /data/receiver.json=receiver.json; do
+    body="$(http_body 172.30.32.20 "http://${APP_IP}:8081${pair%%=*}")"
+    out="$(diff <(json_fields < "$(dirname "$0")/fixtures/${pair##*=}") <(json_fields <<<"${body}") || true)"
+    [[ -z "${out}" ]] || fail "${pair%%=*} differs from tests/fixtures/${pair##*=} (< fixture, > image): ${out}"
+done
 
 step "port 8081 never gives the ID of an unclaimed feeder"
 out="$(in_image "mkdir -p /tmp/piaware && echo '{\"unclaimed_feeder_id\": \"${TEST_FEEDER_ID}\", \"piaware\": {\"status\": \"green\"}}' > /tmp/piaware/status.json && /usr/local/lib/piaware-app/status.cgi")"

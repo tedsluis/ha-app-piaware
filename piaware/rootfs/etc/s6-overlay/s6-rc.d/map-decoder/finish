@@ -2,24 +2,9 @@
 # shellcheck shell=bash
 # ==============================================================================
 # The map decoder only serves the map. When it fails it is restarted after a pause, which the run script
-# takes; the app
-# keeps receiving and feeding.
+# takes; the app keeps receiving and feeding.
 # Arguments from s6: the exit code (256 when killed by a signal) and the signal.
 # ==============================================================================
 # shellcheck source=piaware/rootfs/usr/local/lib/piaware-app/common.sh
 source /usr/local/lib/piaware-app/common.sh
-readonly EXIT_CODE="${1}"
-readonly SIGNAL="${2:-0}"
-
-if [[ "${EXIT_CODE}" -eq 0 ]]; then
-    exit 0
-fi
-if [[ "${EXIT_CODE}" -eq 256 ]]; then
-    if [[ "${SIGNAL}" -eq 1 || "${SIGNAL}" -eq 2 || "${SIGNAL}" -eq 15 ]]; then
-        exit 0
-    fi
-    bashio::log.warning "The map decoder was killed by signal ${SIGNAL}, restarting in 10 seconds"
-else
-    bashio::log.warning "The map decoder exited with code ${EXIT_CODE}, restarting in 10 seconds"
-fi
-restart_after map-decoder 10
+finish_restart map-decoder "The map decoder" "${1}" "${2:-0}" 10

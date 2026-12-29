@@ -78,7 +78,7 @@ translations() {
 }
 run translations translations
 
-# The page in the sidebar stays for administrators only (decision D34). The app
+# The page in the sidebar stays for administrators only (decisions D34 and D38). The app
 # linter refuses the key with its default value, so it can only be absent.
 # shellcheck disable=SC2329  # called through run
 admin_panel() {
