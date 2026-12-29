@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.14.1
+
+Documentation. Existing installations need no action and nothing looks
+different.
+
+**Changed behaviour**
+
+- Home Assistant no longer gives the app a token for the Supervisor: the app
+  asks for the location over its own socket, as it already did. With a
+  Supervisor older than 2026.11 nothing changes.
+
+**Documentation**
+
+- New: "What your browser fetches from others". The map asks
+  `api.planespotters.net` for a photo of an aircraft you select, and the map
+  tile servers see the address of your Home Assistant.
+- The licence of FlightAware's MLAT results is given in full, and repeated at
+  ports 8081 and 30105 and at the map of all receivers: that map combines
+  sources and is for your personal, non-commercial use.
+- What the map of all receivers does and does not do, and the limit of 8
+  extra receivers.
+- Troubleshooting: an app that stays stopped, pages that do not load, graphs
+  that stay empty, claiming, a missing position, a feeder ID that was
+  replaced.
+- Corrected: how to find the feeder ID of another PiAware, what the Watchdog
+  does after five attempts, the menu path to the app store, the name of the
+  folder for local apps, the tracks on the map (one hour), and the table of
+  licences.
+- The descriptions of the options in Home Assistant say more: the default
+  port, both coordinates or neither, the limit of 8.
+
+**Also**
+
+- The notices in the three files that the build changes carry the date of the
+  build.
+- A receiver type that the decoder script does not know stops the app with an
+  error instead of leaving the service without a program.
+- Tests: the restart line of every service, and the example responses of the
+  contract against what the image gives.
+
 ## 0.14.0
 
 Build and licences. Existing installations need no action.

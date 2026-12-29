@@ -39,7 +39,7 @@ unless you open them. **Status: experimental.**
 
 ## Installation
 
-1. In Home Assistant go to **Settings > Apps > App store > ⋮ > Repositories**
+1. In Home Assistant go to **Settings > Apps > Install app > ⋮ > Repositories**
    and add:
 
    ```text
@@ -77,6 +77,12 @@ the app.
   Assistant host and only reads; with `--deny` it also proves in a throw-away
   container what the decoder profile refuses. Run it after every change to
   `apparmor.txt` and after a Home Assistant OS update.
+- `tests/packages.sh <image> <arch>` lists the Debian packages in an image
+  without running it; the build workflow attaches that list to a release.
+  `tests/published.sh` tests an image that was just pushed, fetched by its
+  digest, and `tests/release-check.sh` decides whether a commit may become
+  `main` (the tag and the image of its version must exist). The workflows run
+  these two; see decisions D21 and D36.
 - `tests/update-pins.sh` sets the pinned commits in the `Dockerfile`. Renovate
   does this for the FlightAware sources; the script is for the two that
   `piaware_builder` chooses.

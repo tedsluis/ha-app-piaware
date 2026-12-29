@@ -1,22 +1,32 @@
 # Design decisions
 
-Each decision has a status: **fixed** (given in the assignment), **decided** (chosen during
-the work, with the reason) or **open** (waiting for the owner). The evidence was
-gathered in an exploration of the first installation before the work started; that
+Each decision has a status in its title: **fixed** (given in the assignment), **decided**
+(chosen during the work, with the reason) or **open** (waiting for the owner). The evidence
+was gathered in an exploration of the first installation before the work started; that
 report and the build log are kept by the owner, outside this repository.
 
+The text of a decision is history: it stays as it was written. The line **Status now**
+under each title says whether it still holds, and which later decision changed or replaced
+it. Read that line first.
+
 ## D1. One app, one container — fixed
+
+**Status now:** valid.
 
 dump1090-fa, piaware and a small web server run in one container under s6-overlay v3.
 No systemd in the container.
 
 ## D2. Base image — fixed
 
+**Status now:** valid. The fallback to `bookworm` and the remark about the FlightAware apt repository no longer apply: nothing comes from that repository since D40.
+
 `ghcr.io/home-assistant/base-debian:trixie`, pinned by digest. It ships s6-overlay 3.2.3.2,
 bashio 0.20.0 and tempio. `bookworm` is the fallback if trixie turns out not to work; the
 FlightAware apt repository carries both.
 
 ## D3. Install route per architecture — decided
+
+**Status now:** replaced by D40 (0.14.0): both architectures are built from source.
 
 | Architecture | Route | Reason |
 |---|---|---|
@@ -25,16 +35,19 @@ FlightAware apt repository carries both.
 
 The route is chosen on `TARGETARCH`. No third-party packages or images.
 
-Replaced by D40 (0.14.0): both architectures are built from source.
 Consequence: the two architectures are not byte-identical builds of the same packages. The
 smoke tests run on both; hardware tests only on aarch64.
 
 ## D4. librtlsdr from Debian — decided
 
+**Status now:** valid.
+
 Debian builds `rtl-sdr` 2.0.2-2 with `-DDETACH_KERNEL_DRIVER=ON`, so the library releases
 `dvb_usb_rtl28xxu` itself. No own build and no host blacklist unless phase 4 shows otherwise.
 
 ## D5. piaware configuration — decided
+
+**Status now:** valid.
 
 - `receiver-type other`, `receiver-host localhost`, `receiver-port 30005`.
 - `allow-auto-updates no`, `allow-manual-updates no`. With these, piaware never runs
@@ -49,6 +62,8 @@ Debian builds `rtl-sdr` 2.0.2-2 with `-DDETACH_KERNEL_DRIVER=ON`, so the library
 
 ## D6. External Beast source — decided
 
+**Status now:** valid. The decoder is started with `--device-type none`, not `--net-only`; the relay was changed by D35 (keepalive) and D37 (a script of its own, user nobody).
+
 With `receiver_type: external`, dump1090-fa still runs, in `--net-only` mode, and a small
 relay service copies the Beast stream from `external_host:external_port` to the local Beast
 input port. piaware always talks to `localhost:30005`.
@@ -60,11 +75,15 @@ logs when the source is unreachable; the container keeps running.
 
 ## D7. Volatile files — decided
 
+**Status now:** valid.
+
 `tmpfs: true`, JSON in `/tmp/dump1090-fa` and the piaware status file in `/tmp/piaware`.
 `/run` is not a tmpfs in an app container on this system, so the alternative from the
 assignment does not apply. To be re-checked in the running container in phase 4.
 
 ## D8. Web server access — decided
+
+**Status now:** changed by D25 (port 8081 gives `status.json` without the ID of an unclaimed feeder), D29 (the paths, tar1090), D30 (graphs) and D38 (receiver pages, ingress only). Port 8081 now serves the maps, the graphs and the JSON.
 
 The ingress guide requires the ingress port to accept connections from `172.30.32.2` only.
 The integration, however, must reach the JSON over the internal network. Therefore two
@@ -85,12 +104,16 @@ the installation. Only GET and HEAD are accepted.
 
 ## D9. Feeder ID — decided
 
+**Status now:** valid.
+
 Order: option `feeder_id`, then `/data/piaware/feeder_id`, then a new one from FlightAware.
 piaware itself logs `my feeder ID is <full id>` when it receives a new one. The piaware
 service therefore pipes its log through a filter that masks every UUID to its first eight
 characters. The same filter protects against other lines that contain the ID.
 
 ## D10. Receiver position — decided
+
+**Status now:** changed by D39 (the request goes over the socket of the Supervisor) and D41 (no token is issued any more).
 
 When `latitude` and `longitude` are empty, the app takes the position from Home Assistant
 with one `GET /api/config` at start-up. This needs `homeassistant_api: true`, which lets the
@@ -103,11 +126,15 @@ app, which needs no token. The request now goes over that socket.
 
 ## D11. Backup mode — decided
 
+**Status now:** the mode stands; its reason was replaced by D31 and corrected by D37.
+
 `backup: hot`. `/data` holds only the feeder ID, the cached location and the options; none
 of these is written continuously, so there is nothing to corrupt and no reason to stop the
 feed during a backup.
 
 ## D12. Health — decided
+
+**Status now:** changed by D37: a third state `no_decoder`, more fields, and the `HEALTHCHECK` asks the web server.
 
 `/health` returns 200 when `aircraft.json` is younger than 60 seconds, otherwise 503, with a
 small JSON body (`status`, `aircraft_json_age`).
@@ -121,10 +148,14 @@ key. Deviation from 5.2; to be shown working in phase 5.
 
 ## D13. Language — decided
 
+**Status now:** valid.
+
 Code, comments, commit messages and user documentation are in English.
 The exploration and the phase reports are in Dutch, for the owner.
 
 ## D14. Options are read from `/data/options.json` — decided
+
+**Status now:** valid.
 
 Scripts read the options with `jq` from the file the Supervisor writes, not with
 `bashio::config`. bashio 0.20.0 fetches the options through the Supervisor API, which makes
@@ -132,26 +163,36 @@ the container unusable in a test without a Supervisor. bashio is still used for 
 
 ## D15. aarch64 builds — decided
 
+**Status now:** valid. Since D40 the arm64 build also compiles the FlightAware software, which takes about 15 minutes more under emulation.
+
 Both architectures are built and smoke-tested on the workstation with `podman`; arm64 runs
 under `qemu-user-static`, which the owner installs. Approved on 2026-12-23.
 
 ## D16. AppArmor profile comes in phase 5 — decided
+
+**Status now:** carried out in D23; the profile was extended in D25 (a child profile for the decoder) and narrowed in D39.
 
 Until then there is no `apparmor.txt`, so the app runs under the default Docker profile.
 An untested profile in the first install on real hardware would mix two sources of failure.
 
 ## D17. Licence — proposed
 
+**Status now:** carried out: MIT. The licences of the bundled software are in `DOCS.md` and, by commit, in `SOURCES.txt` (D40).
+
 MIT for the files in this repository. The image bundles software under other licences
 (dump1090-fa: GPL-2.0-or-later, piaware: BSD); these are listed in phase 8.
 
 ## D18. Decoder user — decided for now
+
+**Status now:** replaced by D39: the decoder is never root.
 
 With `receiver_type: external` the decoder runs as user `dump1090`. With the stick it runs
 as root: the USB device nodes belong to root, and changing their owner from inside the
 container would change them on the host. Revisit in phase 5 with the real hardware.
 
 ## D19. Position fallback — decided
+
+**Status now:** valid.
 
 Order: the options, Home Assistant, the location FlightAware sent earlier
 (`/data/piaware/location.env`, written by piaware after the feeder is claimed). The third is
@@ -161,59 +202,15 @@ the next start of the app.
 
 ## D20. Tests never reach FlightAware — decided
 
+**Status now:** valid, tightened by D35: no test container has a route to the internet. A new feeder ID was received on the device in phase 4.
+
 The tests run on a container network without internet, with the Supervisor's subnet and a
 stand-in for the Supervisor. piaware cannot log in there, so no test creates a feeder at
 FlightAware. Consequence: receiving a *new* feeder ID is first exercised in phase 4.
 
-## D22. Referrer policy for the map tiles — decided (phase 4)
-
-Home Assistant answers every request, ingress included, with `Referrer-Policy: no-referrer`.
-SkyAware then asks OpenStreetMap for tiles without a referrer, and OpenStreetMap answers such
-pages with "403 Access blocked" tiles (seen on the Yellow on 2026-12-23). The build adds
-`<meta name="referrer" content="strict-origin-when-cross-origin">` to SkyAware's `index.html`.
-A meta element overrides the header for that document. Tile servers then see only the origin
-of the Home Assistant page, not the ingress path with its token.
-
-## D23. Hardening results — decided (phase 5)
-
-- **AppArmor (D16).** `piaware/apparmor.txt` lists what the app may do; there is no blanket
-  `file,` rule. The image is read-only for the app, writes go to `/data`, `/tmp`, `/run` and
-  `/etc/piaware.conf`. Devices: only `/dev/bus/usb`. Capabilities: chown, dac_override,
-  dac_read_search, fowner, kill, setgid, setpcap, setuid, all for s6-overlay and the init
-  service. The HAOS kernel does not log denials, so a profile is debugged with a throw-away
-  container: `docker run --rm --network none --security-opt apparmor=local_piaware ...`.
-- **The Supervisor loads a profile only on install and update**, not on rebuild. A changed
-  profile therefore needs a new version. Once, the first start after such an update still
-  failed and a second start worked (0.4.0 to 0.4.1); to be checked again in phase 7.
-- **Decoder user (D18).** Replaced by D39 (0.13.0): the decoder is the user `dump1090`
-  with the group of the device files. Until 0.12.0: with the stick the decoder keeps uid 0,
-  because the USB device nodes are `root:root 0664` and belong to the host. It starts through
-  `setpriv --bounding-set -all --inh-caps -all --no-new-privs`: no capabilities at all.
-  Detaching the kernel driver works without capabilities. All other long-running processes
-  run as `piaware`, `www-data`, `dump1090` (external) or `nobody`.
-- **Capabilities the Supervisor plans to drop.** The tests always start the container with
-  `--cap-drop` for AUDIT_WRITE, MKNOD, NET_RAW and SETFCAP. Not tested on the Yellow: the
-  feature flags there apply to every app.
-- **Health (D12).** Shown on the Yellow: with Watchdog on, the Supervisor restarts the app
-  when the container turns `unhealthy` (100 s after the decoder froze) and when the
-  container exits with an error (after 20 s, then 40 s). With Watchdog off it does neither.
-  The `HEALTHCHECK` is the only thing that reports a hanging decoder; there is no `watchdog`
-  key.
-- **Ingress.** The Supervisor sends `X-Ingress-Path`, not `X-Forwarded-Prefix`. The app needs
-  neither: every path in SkyAware is relative.
-
-## D24. Contract for the integration — decided (phase 6)
-
-- The contract is `docs/CONTRACT.md`, version 1. `/health` carries `contract_version` and
-  `app_version`; adding fields does not raise the contract version.
-- Supervisor discovery works for any service name that the app lists under `discovery:`
-  (Supervisor source, `api/discovery.py`). It is not implemented: there is no integration to
-  receive the message, so it cannot be tested. The contract says what to add later.
-- Fixtures are real responses with the position moved and identifiers replaced; the call
-  signs and ICAO addresses are replaced too, because together with the time they show the
-  region of the receiver.
-
 ## D21. Versioning, releases and upgrades — decided (phase 7)
+
+**Status now:** valid. Extended by D36 (the order is checked, a release is tested before it is offered) and changed by D40 (no apt repository); three statements are made precise in D41.
 
 **Version numbers.** Semantic versioning of the app, independent of the piaware version
 (the changelog names the bundled versions). While `stage: experimental` the major is 0.
@@ -231,7 +228,7 @@ port number, a higher `contract_version`, a change of the data in `/data` that a
 version cannot read. Every such version is listed in `breaking_versions` in `config.yaml`.
 Verified in the Supervisor source (`apps/app.py`, `auto_update_available`): the Supervisor
 then refuses to cross that version with an automatic update; a manual update stays
-possible. The changelog entry of a breaking version starts with what the owner has to do.
+possible. (Only reliable from the Supervisor release after 2026.12.4, see D41.) The changelog entry of a breaking version starts with what the owner has to do.
 
 **Option schema.** Verified in the Supervisor source (`apps/options.py`, `apps/app.py`):
 the stored options of the user are merged over the defaults in `options`, an unknown key
@@ -249,7 +246,8 @@ So:
 **Data in `/data`.** `/data/piaware/feeder_id` keeps its place and format. A change of
 layout is migrated by the start-up script, idempotent, and counts as breaking when an
 older version cannot read the result. Going back to an older version is done by restoring
-the backup that the Supervisor makes before an update.
+the backup that the Supervisor makes before an update. (It always makes one before an
+automatic update; before a manual update it is a choice of the user, see D41.)
 
 **Releases.** The image is published by the workflow `Build` when the tag `v<version>`
 is pushed; the tag must equal `version` in `config.yaml` and the changelog must have an
@@ -289,12 +287,70 @@ sets; until 0.13.0 the package of FlightAware's apt repository on aarch64; the D
 JavaScript libraries inside tar1090, SkyAware and graphs1090. The Debian packages are
 covered by D36.
 
-**Local install and repository install.** The same app from the folder `/addons` and from
+**Local install and repository install.** The same app from the folder for local apps
+(`/local_apps`, formerly `/addons`) and from
 GitHub are two apps for the Supervisor (`local_piaware` and `367a24ff_piaware`), each with
 its own `/data`. A backup of one cannot be restored as the other. The feeder ID moves with
 the option `feeder_id`; `DOCS.md` describes the steps.
 
+## D22. Referrer policy for the map tiles — decided (phase 4)
+
+**Status now:** valid; since D27 the same change is made to tar1090.
+
+Home Assistant answers every request, ingress included, with `Referrer-Policy: no-referrer`.
+SkyAware then asks OpenStreetMap for tiles without a referrer, and OpenStreetMap answers such
+pages with "403 Access blocked" tiles (seen on the Yellow on 2026-12-23). The build adds
+`<meta name="referrer" content="strict-origin-when-cross-origin">` to SkyAware's `index.html`.
+A meta element overrides the header for that document. Tile servers then see only the origin
+of the Home Assistant page, not the ingress path with its token.
+
+## D23. Hardening results — decided (phase 5)
+
+**Status now:** changed by D25 (child profile), D37 (health) and D39 (decoder user, narrower profile); two statements are corrected in D41 (the ingress header, and what "does not log denials" means).
+
+- **AppArmor (D16).** `piaware/apparmor.txt` lists what the app may do; there is no blanket
+  `file,` rule. The image is read-only for the app, writes go to `/data`, `/tmp`, `/run` and
+  `/etc/piaware.conf`. Devices: only `/dev/bus/usb`. Capabilities: chown, dac_override,
+  dac_read_search, fowner, kill, setgid, setpcap, setuid, all for s6-overlay and the init
+  service. The HAOS kernel does not log denials, so a profile is debugged with a throw-away
+  container: `docker run --rm --network none --security-opt apparmor=local_piaware ...`.
+- **The Supervisor loads a profile only on install and update**, not on rebuild. A changed
+  profile therefore needs a new version. Once, the first start after such an update still
+  failed and a second start worked (0.4.0 to 0.4.1); to be checked again in phase 7.
+- **Decoder user (D18).** Replaced by D39 (0.13.0): the decoder is the user `dump1090`
+  with the group of the device files. Until 0.12.0: with the stick the decoder keeps uid 0,
+  because the USB device nodes are `root:root 0664` and belong to the host. It starts through
+  `setpriv --bounding-set -all --inh-caps -all --no-new-privs`: no capabilities at all.
+  Detaching the kernel driver works without capabilities. All other long-running processes
+  run as `piaware`, `www-data`, `dump1090` (external) or `nobody`.
+- **Capabilities the Supervisor plans to drop.** The tests always start the container with
+  `--cap-drop` for AUDIT_WRITE, MKNOD, NET_RAW and SETFCAP. Not tested on the Yellow: the
+  feature flags there apply to every app.
+- **Health (D12).** Shown on the Yellow: with Watchdog on, the Supervisor restarts the app
+  when the container turns `unhealthy` (100 s after the decoder froze) and when the
+  container exits with an error (after 20 s, then 40 s). With Watchdog off it does neither.
+  The `HEALTHCHECK` is the only thing that reports a hanging decoder; there is no `watchdog`
+  key.
+- **Ingress.** The Supervisor sends `X-Ingress-Path`, not `X-Forwarded-Prefix`. The app needs
+  neither: every path in SkyAware is relative. (Outdated since Home Assistant 2026.12, see
+  D41.)
+
+## D24. Contract for the integration — decided (phase 6)
+
+**Status now:** valid. Since D41 a test compares the fixtures with the image.
+
+- The contract is `docs/CONTRACT.md`, version 1. `/health` carries `contract_version` and
+  `app_version`; adding fields does not raise the contract version.
+- Supervisor discovery works for any service name that the app lists under `discovery:`
+  (Supervisor source, `api/discovery.py`). It is not implemented: there is no integration to
+  receive the message, so it cannot be tested. The contract says what to add later.
+- Fixtures are real responses with the position moved and identifiers replaced; the call
+  signs and ICAO addresses are replaced too, because together with the time they show the
+  region of the receiver.
+
 ## D25. Independent review — decided (2026-12-24)
+
+**Status now:** valid as a record of 0.7.0 to 0.7.2. Later changes: the token (D39, D41), the stop after five attempts without a stick (D37), the decoder as uid 0 (D39), commits checked on amd64 only (D40: both architectures).
 
 A separate reviewer read the repository after phase 8 and reported 16 findings. Fixed in
 0.7.0, each with a test where one is possible:
@@ -346,6 +402,8 @@ Not covered by a test, because it needs the device: the AppArmor profiles and th
 
 ## D26. Pins that update themselves, and a test for the device
 
+**Status now:** valid. Since D40 the pins hold for both architectures.
+
 - **Pins.** The versions and commits of the FlightAware sources are declared once, before
   the first `FROM`, as pairs that Renovate understands (`currentValue` and
   `currentDigest`). A pull request for a new piaware therefore brings the new commits.
@@ -362,6 +420,8 @@ Not covered by a test, because it needs the device: the AppArmor profiles and th
   rounded to about a kilometre.
 
 ## D27. Software that is not FlightAware's: tar1090 — decided (2026-12-26)
+
+**Status now:** valid, except the last point but one: the aircraft database came in D32 and was replaced in D40. graphs1090 followed in D30.
 
 D3 says "no third-party packages or images". tar1090 (wiedehopf, GPL-2.0-or-later) is
 the exception, approved by the owner: it is the map that can show several receivers
@@ -383,6 +443,8 @@ will follow under the same exception.
   scope.
 
 ## D28. Other receivers on the map: a map decoder — decided (2026-12-26)
+
+**Status now:** valid. Changed by D35 (keepalive and time limits of the relays) and D37 (what holds for the ports on the internal network).
 
 **The rule.** piaware and its MLAT client must only ever see the data of one receiver.
 MLAT works with the clock of that receiver; a stream that mixes two receivers makes the
@@ -420,6 +482,8 @@ MLAT positions of both.
 
 ## D29. Pages and paths — decided (2026-12-26)
 
+**Status now:** valid for the paths. Added since: `/graphs1090/` (D30) and `receiver/<n>/` behind ingress (D33, then D38). The two points "not yet shown" were shown before 0.8.0 was released.
+
 | Path | Content |
 |---|---|
 | `/` | A small page of this app with a bar and a frame: "All receivers", "This receiver" |
@@ -444,6 +508,8 @@ Not yet shown, and needed before a release: the AppArmor profile with the new se
 on a real installation (`tests/device.sh`), and the pages behind ingress in a browser.
 
 ## D30. Graphs: graphs1090 — decided (2026-12-26)
+
+**Status now:** valid. Measured on the Yellow on 2026-12-28: the whole app uses 121 MB.
 
 Approved by the owner with the plan for two receivers (B3, B6). The exception of D27
 also covers graphs1090 (MIT): pinned to a commit, followed by Renovate once a month.
@@ -482,12 +548,16 @@ To be measured on the Yellow.
 
 ## D31. Backup mode with the graphs — decided (2026-12-26), replaces the reason of D11
 
+**Status now:** the mode stands; "written under a temporary name and renamed" was corrected by D37.
+
 `backup: hot` stays. `/data/graphs1090` only ever holds complete files: the database is
 written under a temporary name and renamed. A backup made while the app runs therefore
 holds a consistent copy, at most an hour old. A cold backup would stop the feed for the
 duration of every backup to gain that hour.
 
 ## D32. The aircraft database of tar1090 — decided (2026-12-26), replaced by D40
+
+**Status now:** replaced by D40 (0.14.0).
 
 Replaced in 0.14.0: the database is now made from the Mictronics export alone (D40).
 What follows is the decision as it stood until then.
@@ -518,6 +588,8 @@ building it from the Mictronics file alone with an own conversion script. Either
 remains possible if a source objects: the database is one step in the `Dockerfile`.
 
 ## D33. The own pages of another receiver are passed on — decided (2026-12-27)
+
+**Status now:** replaced by D38 (0.12.0).
 
 Replaced by D38 (0.12.0): the pages are no longer passed on, only data. What stays of
 this decision: ingress only, tabs, the name as text, the lookup of host names by
@@ -553,6 +625,8 @@ Details that are decisions:
 
 ## D34. The pages of another receiver are not shielded from Home Assistant — decided (2026-12-27)
 
+**Status now:** replaced by D38 (0.12.0).
+
 Replaced by D38 (0.12.0). The finding of this decision still stands and is the reason
 for D38: a page behind ingress cannot be shielded with a browser sandbox.
 
@@ -575,6 +649,8 @@ Not done: removing `Set-Cookie` from the answers of the other receiver. Its scri
 can set cookies anyway, so it would add nothing.
 
 ## D35. Repairs after the review of 0.10.0 — decided (2026-12-27)
+
+**Status now:** valid. Carried out since: passing on data only (D38) and the database from Mictronics alone (D40).
 
 A review of 0.10.0 (not an external one: it was done by the builder, with fresh
 readers for each part) gave 56 findings. Version 0.10.1 holds the small repairs.
@@ -615,6 +691,8 @@ What changes in earlier decisions:
   app container has a default route, and helper containers run without a network.
 
 ## D36. A release is a clean, tested build with current packages — decided (2026-12-27)
+
+**Status now:** valid. `tar1090-db` in "Sources without releases" is now the Mictronics database (D40).
 
 From the review of 0.10.0 (BUILD-001, BUILD-002, CI-001, CI-002, BUILD-004, CI-003).
 
@@ -664,6 +742,8 @@ newer one (it is used as nothing but a label), and the rights of the Renovate ap
 repository were not readable through the API.
 
 ## D37. The app recovers by itself and says what is wrong — decided (2026-12-27)
+
+**Status now:** valid. Two statements changed: "outside s6 only the decoder runs as root" (D39: it never does), and "then a repair issue is raised" (D41: not in the released Supervisor).
 
 From the review of 0.10.0 (REL-001, AVL-001, GRAPH-002, GRAPH-003, DATA-001, SEC-003,
 HA-001, HA-002, NET-001, MLAT-001, PRIV-001). Version 0.11.0. What changes in earlier
@@ -740,6 +820,8 @@ Assistant when the stick is gone.
 
 ## D38. Receiver pages: the pages of the app, only the data of the other receiver — decided (2026-12-28)
 
+**Status now:** valid.
+
 Approved by the owner (review finding WEB-001, solution 1). Replaces D33 and D34.
 
 A page behind ingress has the origin of Home Assistant, and the frontend keeps its
@@ -806,7 +888,9 @@ replaced `Host`, streaming (`/tmp` grew by 900 MB in eight seconds), the symlink
 Not done: showing SkyAware with the data of another receiver; a switch to get the old
 behaviour back.
 
-## D39. Hardening: no service is root, and none can become it — decided (2026-12-28)
+## D39. Hardening: no program of a service runs as root, and none can become it — decided (2026-12-28)
+
+**Status now:** valid. D41 makes the statement about denials precise and stops the token from being issued.
 
 Approved by the owner (review findings SEC-001, SEC-002, SEC-004 and SEC-005).
 
@@ -869,6 +953,8 @@ remaining risk is in `DOCS.md`.
 
 ## D40. One build route, an aircraft database with a licence, sources by commit — decided (2026-12-28)
 
+**Status now:** valid. Since D41 the notices in the changed files carry the date of the build.
+
 Approved by the owner (review findings BUILD-003, LIC-001, LIC-002 and LIC-003).
 
 **Both architectures from source.** Until 0.13.0 the aarch64 image took `piaware` and
@@ -908,4 +994,72 @@ and that every package has its copyright file.
 **The logo** no longer carries the word "PiAware", a trademark of FlightAware; the mark
 (an aircraft in a blue circle) stays. The name of the app is unchanged until FlightAware
 has answered (`TODO.md` of the work dossier).
+
+## D41. Documentation checked against the sources, and no Supervisor token — decided (2026-12-28)
+
+**Status now:** valid.
+
+Approved by the owner (review findings DOC-002, CONS-001, PRIV-002, ADSB-005, MLAT-002,
+API-001 and MAINT-001). Version 0.14.1. Before writing, every statement in the
+documentation was compared with the code, with the sources of the bundled software at the
+pinned commits, and with the Supervisor (release 2026.12.4 and `main` of 2026-12-28), Home
+Assistant Core 2026.12 and the documentation at `contributors.home-assistant.io`.
+
+Corrections to earlier decisions:
+
+- **D23, ingress header.** Since Home Assistant 2026.12 Core sends both
+  `X-Forwarded-Prefix` and `X-Ingress-Path`; the second is deprecated and goes in
+  2027.12. The app needs neither and removes both from what it passes on.
+- **D23 and D39, denials.** "Home Assistant OS does not log AppArmor denials" means: on
+  the Yellow (Home Assistant OS 18.5) a refused action leaves no line in the kernel log
+  and none in the audit part of the journal, which is empty there. Checked on 2026-12-28
+  for the four refusals of D39. The kernel is built with audit support, so another
+  version or machine may differ; the conclusion of D39 stands either way.
+- **D23, loading the profile.** The Supervisor loads the profile on install and update,
+  and also when an app is restored from a backup; not on rebuild.
+- **D21, `breaking_versions`.** Supervisor 2026.12.4 reads the list of the installed
+  version, not of the version on offer; the fix is on `main` (2026-12-28). Until that is
+  released, a breaking version that is first listed in the new release does not stop an
+  automatic update. No version of this app is listed yet.
+- **D21, the backup before an update.** The Supervisor always makes one before an
+  automatic update. Before a manual update it is a switch the user sees, and "Update
+  all" makes none.
+- **D37, the watchdog.** After five failed restarts Supervisor 2026.12.4 writes a line in
+  its own log and stops trying. A repair issue for this exists on `main` only
+  (2026-12-24). `DOCS.md` no longer promises a notification.
+- **Local apps** live in `/local_apps`; `/addons` is the old name of the same folder.
+
+Decisions:
+
+- **No token.** `supervisor_api_tcp: false` in `config.yaml`: the Supervisor then issues
+  no token for the app at all (Supervisor source, `apps/app.py` and `docker/app.py`; the
+  key exists since the per-app socket of 2026-11 and is in the schema of the app linter,
+  but not yet in the documentation). The app already used the socket (D39). An older
+  Supervisor ignores the key and keeps issuing the token, which `init-config` still
+  accepts and removes. Not acted on yet: the Supervisor source says that the address
+  `http://supervisor/core/api` itself will be replaced by a socket of Core
+  (`HOMEASSISTANT_API_SOCKET`); no version is named for that.
+- **Aircraft photos stay.** tar1090 asks `api.planespotters.net` for a photo of a
+  selected aircraft; that is its default and what its users expect. `DOCS.md` has a new
+  section, "What your browser fetches from others", that names this, the map tiles with
+  the referrer of D22, and the hosts that are only contacted when the user picks a layer.
+- **The attribution of the aircraft database** is also on the first page of the app in
+  Home Assistant (`piaware/README.md`), where a user can be expected to see it; the map
+  page itself is not changed for it.
+- **The notices in the three changed files** carry the date of the build
+  (`date -u +%F`), not only the year: the GPL asks for the date of a change.
+- **MLAT results.** `DOCS.md` gives the four conditions of FlightAware's licence instead
+  of one sentence, and repeats the warning at ports 8081 and 30105 and at the combined
+  map, which is "aggregation with other data sources" in the words of that licence and
+  therefore for personal, non-commercial use only.
+- **One finish script.** The four services with an identical finish script of 25 lines
+  use `finish_restart` like the other four; collectd, piaware and the decoder keep their
+  own, because they do more. `tests/combined.sh` kills each of the seven services that
+  had no such check and waits for its line in the log. The run script of the decoder
+  ends with exit code 64 for a receiver type it does not know.
+- **Fixtures.** `tests/smoke.sh` compares the names of the fields, two levels deep, of
+  five fixtures with what the image answers.
+
+Not confirmed and therefore removed from `DOCS.md`: that the position for MLAT must be
+right "to within about ten metres"; FlightAware gives no number.
 

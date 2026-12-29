@@ -195,6 +195,30 @@ wait_for_log "The map decoder was killed by signal 11, restarting in 10 seconds"
 wait_for_aircraft "${BASE}/combined/data/aircraft.json" "40621d 4840d6 485020" 120 15
 app_running || fail "the container stopped after a crash of the map decoder"
 
+step "every other service says so when it is killed, and is started again"
+# One line per service from finish_restart or its own finish script; the
+# decoder, piaware, the web server and the map decoder have their own steps
+while read -r service seconds name; do
+    app_exec /command/s6-svc -k "/run/service/${service}"
+    wait_for_log "${name} was killed by signal 9, restarting in ${seconds} seconds" 20
+done <<'LIST'
+beast-relay 10 The relay of the external receiver
+map-feed 10 The relays of the map
+tar1090 10 tar1090
+graphs1090 10 graphs1090
+graphs-save 10 graphs-save
+collectd 60 collectd
+monitor 60 The monitor
+LIST
+sleep 15
+for service in beast-relay map-feed tar1090 graphs1090 graphs-save; do
+    [[ "$(app_exec /command/s6-svstat -o up "/run/service/${service}")" == "true" ]] \
+        || fail "${service} was not started again"
+done
+[[ "$(http_code "${CLIENT_IP}" "${BASE}/health")" == "200" ]] || fail "/health is not 200 after the restarts"
+wait_for_aircraft "${BASE}/combined/data/aircraft.json" "40621d 4840d6 485020" 120 15
+app_running || fail "the container stopped after the restarts of its services"
+
 step "nothing secret in the log"
 no_secrets_in_log
 

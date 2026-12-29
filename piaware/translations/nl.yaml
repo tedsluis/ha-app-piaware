@@ -4,14 +4,17 @@ configuration:
     name: Feeder-ID
     description: >-
       Een bestaande feeder-ID van FlightAware. Leeg: de ID die deze app heeft bewaard, of een nieuwe.
+      Stop de installatie die deze ID eerder gebruikte. Behandel de ID als een wachtwoord.
   latitude:
     name: Breedtegraad
     description: >-
-      Breedtegraad van de ontvanger in decimale graden. Leeg: de locatie van Home Assistant.
+      Breedtegraad van de ontvanger in decimale graden. Vul breedtegraad en lengtegraad allebei in, of
+      geen van beide. Leeg: de locatie van Home Assistant.
   longitude:
     name: Lengtegraad
     description: >-
-      Lengtegraad van de ontvanger in decimale graden. Leeg: de locatie van Home Assistant.
+      Lengtegraad van de ontvanger in decimale graden. Vul breedtegraad en lengtegraad allebei in, of
+      geen van beide. Leeg: de locatie van Home Assistant.
   receiver_type:
     name: Type ontvanger
     description: >-
@@ -23,7 +26,7 @@ configuration:
   external_port:
     name: Externe poort
     description: >-
-      Poort van de Beast-bron. Alleen bij een externe ontvanger.
+      Poort van de Beast-bron, 30005 als je hem leeg laat. Alleen bij een externe ontvanger.
   device_serial:
     name: Serienummer van de stick
     description: >-
@@ -51,11 +54,12 @@ configuration:
   log_level:
     name: Logniveau
     description: >-
-      Hoeveel de app naar het log schrijft.
+      Hoeveel de scripts van de app naar het log schrijven. Laat dit op info of warning staan: error en
+      fatal verbergen de waarschuwingen waar de documentatie naar verwijst.
   extra_sources:
     name: Extra ontvangers op de kaart
     description: >-
-      Andere ontvangers waarvan de toestellen op de kaart van alle ontvangers komen: host, port (de
+      Andere ontvangers, hooguit 8, waarvan de toestellen op de kaart van alle ontvangers komen: host, port (de
       Beast-poort, 30005 als je hem weglaat) en eventueel mlat_port (de poort met de MLAT-resultaten).
       Alleen voor de kaart; er gaat niets van naar FlightAware. Met web_port (de poort van de eigen
       webpagina's van die ontvanger) maakt de app tabbladen, met name als opschrift, met een kaart van
@@ -90,7 +94,7 @@ configuration:
         description: >-
           Map waarin data/ staat als dat niet "/" is, bijvoorbeeld /skyaware/. Heeft de webpoort nodig.
 network:
-  8081/tcp: De kaarten en JSON zonder inloggen bij Home Assistant
+  8081/tcp: De kaarten, de grafieken en JSON zonder inloggen bij Home Assistant
   30005/tcp: Beast-uitvoer van de decoder
-  30105/tcp: Beast-uitvoer van de MLAT-resultaten
+  30105/tcp: Beast-uitvoer van de MLAT-resultaten (alleen voor eigen gebruik)
   30003/tcp: BaseStation-uitvoer (SBS) van de decoder

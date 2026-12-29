@@ -4,14 +4,16 @@ This document describes what the PiAware app offers to a Home Assistant
 integration: where to reach it, which endpoints exist and what they return.
 Contract version: **1** (reported by `/health` as `contract_version`).
 
-Everything here was measured on app version 0.5.0 with dump1090-fa 11.1 and
-piaware 11.1. Example responses are in [`tests/fixtures/`](../tests/fixtures/).
+First measured on app version 0.5.0 and kept up to date since; this text
+describes app version 0.14.1 with dump1090-fa 11.1 and piaware 11.1. Example
+responses are in [`tests/fixtures/`](../tests/fixtures/); `tests/smoke.sh`
+compares the names of their fields with what the image gives.
 
 ## 1. Where the app is
 
 | Installation | Slug | Hostname |
 |---|---|---|
-| Local app (folder `/addons/piaware`) | `local_piaware` | `local-piaware` |
+| Local app (folder `/local_apps/piaware`, formerly `/addons/piaware`) | `local_piaware` | `local-piaware` |
 | From `https://github.com/tedsluis/ha-app-piaware` | `367a24ff_piaware` | `367a24ff-piaware` |
 | Same repository added with `.git` at the end of the URL | `594f1800_piaware` | `594f1800-piaware` |
 
@@ -40,8 +42,10 @@ Supervisor discovery is described in section 5.
 
 - Only `GET` and `HEAD` are accepted; everything else gives 403.
 - No authentication. Protection comes from the internal network.
-- All responses are `application/json`. The data endpoints send
-  `Cache-Control: no-cache`, `/health` sends `no-store`.
+- The endpoints in section 3 answer with `application/json`, also `/health`
+  with status 503. An error of the web server itself (403, 404) is a small
+  HTML page. The data endpoints send `Cache-Control: no-cache`, `/health`
+  sends `no-store`.
 - The files under `/data/` and `/combined/data/` are replaced atomically, so a
   response is never a partial document.
 - A file that does not exist yet gives 404. This happens for a few seconds
@@ -65,7 +69,7 @@ or with an external source that is down it stays 200. For "receiving", use
 |---|---|---|---|
 | `status` | string | always | `ok`; `stale`: the decoder should run but does not refresh its data; `no_decoder` (since 0.11.0): the decoder could not start, for example because the stick is missing, and the app waits before it tries again. Treat every value but `ok` as "not receiving" |
 | `aircraft_json_age` | integer, seconds | always | age of `aircraft.json`; `-1` when the file does not exist |
-| `messages_last1min` | integer or null | since 0.11.0 | messages the decoder counted in its last full minute (`last1min.messages` of `/data/stats.json`); `null` when `status` is not `ok` or in the first minute after a start |
+| `messages_last1min` | integer or null | since 0.11.0 | messages the decoder counted in its last full minute (`last1min.messages` of `/data/stats.json`); `null` when `status` is not `ok`, and usually in the first minute after a start, until the decoder has written its statistics |
 | `piaware`, `flightaware`, `mlat`, `radio` | string | since 0.11.0 | the indicators of `/status.json` (`piaware`, `adept`, `mlat`, `radio`): `green`, `amber` or `red`, and `unknown` when piaware does not run or its status is out of date |
 | `app_version` | string | always | version of the app, for example `0.5.0` |
 | `contract_version` | integer | always | version of this document |
@@ -112,7 +116,6 @@ fixture nine of the twelve aircraft have eight or nine fields.
 | Field | Type and unit | Meaning |
 |---|---|---|
 | `hex` | string, 6 hex digits | ICAO address; starts with `~` for a non-ICAO address |
-| `type` | string | source of the data, such as `adsb_icao`, `tisb_icao` |
 | `flight` | string, 8 characters | call sign, padded with spaces |
 | `alt_baro` | integer, feet, or the string `ground` | barometric altitude |
 | `alt_geom` | integer, feet | geometric altitude (WGS84) |
@@ -124,6 +127,7 @@ fixture nine of the twelve aircraft have eight or nine fields.
 | `mag_heading`, `true_heading` | number, degrees | heading |
 | `baro_rate`, `geom_rate` | integer, feet/minute | vertical rate |
 | `squawk` | string, 4 octal digits | Mode A code |
+| `modea`, `modec` | boolean `true` | only for a track made from Mode A/C replies; absent otherwise |
 | `emergency` | string | `none`, or the kind of emergency |
 | `category` | string, `A0` to `D7` | emitter category |
 | `nav_qnh` | number, hPa | altimeter setting |
@@ -207,8 +211,10 @@ new piaware version.
 
 An unclaimed feeder is recognised by the absence of `site_url`. piaware also
 writes `unclaimed_feeder_id` in that case; whoever has that ID can claim the
-feeder, so since app 0.7.0 it is removed from the response on port 8081. An
-integration that meets it with an older app must not log or store it.
+feeder, so since app 0.7.0 it is removed from the response on port 8081.
+That removed a field without raising `contract_version`, which stayed 1: the
+field was a secret that no integration could rightly use, and none existed.
+An integration that meets it with an older app must not log or store it.
 `site_url` contains the FlightAware user name and site number; redact it in
 diagnostics.
 
@@ -234,8 +240,8 @@ Differences with 3.3:
 - `lat` and `lon` in `receiver.json` are the position of this receiver, also
   for aircraft that only another receiver hears.
 
-`/combined/data/stats.json` exists as well, but its `local` block is empty (the
-map decoder has no radio); use 3.4 for statistics. `/health` and `/status.json`
+`/combined/data/stats.json` exists as well, but the counters in its `local`
+block stay zero (the map decoder has no radio); use 3.4 for statistics. `/health` and `/status.json`
 are about this receiver only: a map decoder that is down, or an extra source
 that is away, does not change them. To detect that, compare `now` in
 `/combined/data/aircraft.json` with the clock.
@@ -297,8 +303,12 @@ This can be added without raising `contract_version`.
 - Do not hard-code the hostname (section 1); fall back to manual input.
 - Start with `/health`: refuse a `contract_version` higher than the one the
   integration knows, and show `app_version` as the software version of the device.
-- Useful sensors: aircraft total and with position, messages per second,
-  maximum range and signal level from `stats.json`; the state of piaware,
+- Useful sensors: aircraft total and with position from `aircraft.json`;
+  messages per minute and signal level from `stats.json`; the maximum range
+  is not in any file and has to be computed from the positions in
+  `aircraft.json` and the position in `receiver.json`; the state of piaware,
   radio and MLAT from `/status.json`; a problem sensor from `/health`.
 - Poll `aircraft.json` every 5 to 10 seconds and `stats.json` once a minute.
-- Test against `tests/fixtures/`, which include the cases with missing fields.
+- Test against `tests/fixtures/`, which include the cases with missing
+  fields. They are examples, not a complete list of what can occur: follow
+  the "Present" columns above.

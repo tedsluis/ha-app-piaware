@@ -1,6 +1,6 @@
 ---
-# Once a week: does the published image hold packages for which Debian (or, on
-# aarch64, FlightAware) offers a newer version? Then an issue says which, and a
+# Once a week: does the published image hold packages for which Debian offers
+# a newer version? Then an issue says which, and a
 # patch release brings them. Nothing is built or published here.
 name: Package updates
 

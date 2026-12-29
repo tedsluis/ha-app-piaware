@@ -1,7 +1,7 @@
 ---
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: PiAware
-version: "0.14.0"
+version: "0.14.1"
 slug: piaware
 description: >-
   Unofficial app: an ADS-B receiver (dump1090-fa) that feeds FlightAware, with
@@ -22,6 +22,10 @@ tmpfs: true
 # Seconds the Supervisor waits at a stop; the graphs are written to /data then
 timeout: 30
 homeassistant_api: true
+# The app reaches the Supervisor through its own socket (decision D39), so no
+# token is needed. Known to the Supervisor since 2026.11; an older one ignores
+# the key and keeps handing out the token, which init-config then uses.
+supervisor_api_tcp: false
 ingress: true
 ingress_port: 8080
 panel_icon: mdi:airplane
@@ -36,9 +40,9 @@ ports:
   30105/tcp: null
   30003/tcp: null
 ports_description:
-  8081/tcp: The maps and JSON without Home Assistant login
+  8081/tcp: The maps, the graphs and JSON without Home Assistant login
   30005/tcp: Beast output of the decoder
-  30105/tcp: Beast output of the MLAT results
+  30105/tcp: Beast output of the MLAT results (for your own use only)
   30003/tcp: BaseStation (SBS) output of the decoder
 options:
   receiver_type: rtlsdr
