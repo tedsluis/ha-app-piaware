@@ -1,0 +1,61 @@
+---
+# Tells the maintainer that a pull request waits for him: one message to his
+# ntfy topic when somebody else (Renovate, a contributor) opens one.
+#
+# pull_request_target, so that the secret is also there for a pull request
+# from a fork. That is safe here and must stay so: this workflow never checks
+# out or runs anything of the pull request. What the pull request says (its
+# title, its author) only reaches the script through the environment.
+#
+# The address of the topic is the secret NTFY_URL (the full address, with the
+# topic); NTFY_TOKEN is optional, for a server that asks for one. Without
+# NTFY_URL nothing is sent. "Run workflow" sends a test message.
+name: Notify
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - reopened
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ntfy:
+    name: Message to ntfy
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || github.event.pull_request.user.login != github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Send the message
+        env:
+          NTFY_URL: ${{ secrets.NTFY_URL }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          REPOSITORY: ${{ github.event.repository.name }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          LINK: ${{ github.event.pull_request.html_url || github.event.repository.html_url }}
+        run: |
+          if [[ -z "${NTFY_URL}" ]]; then
+            echo "The secret NTFY_URL is not set; nothing is sent."
+            exit 0
+          fi
+          if [[ -n "${NUMBER}" ]]; then
+            subject="Pull request to review in ${REPOSITORY}"
+            message="#${NUMBER} ${TITLE} (by ${AUTHOR})"
+          else
+            subject="Test message from ${REPOSITORY}"
+            message="The workflow Notify can reach this topic."
+          fi
+          headers=(-H "Title: ${subject}" -H "Click: ${LINK}" -H "Tags: bell")
+          if [[ -n "${NTFY_TOKEN}" ]]; then
+            headers+=(-H "Authorization: Bearer ${NTFY_TOKEN}")
+          fi
+          # Neither the address nor the answer of the server goes to the log
+          curl --fail --silent --show-error --max-time 30 --output /dev/null \
+            "${headers[@]}" --data-binary "${message}" "${NTFY_URL}"
+          echo "Message sent."
