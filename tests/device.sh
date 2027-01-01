@@ -150,6 +150,13 @@ check "/health answers ok" '[[ "$(in_app curl -s -m 5 localhost:8081/health | jq
 check "/health counts the messages of the last minute" \
     '[[ "$(in_app curl -s -m 5 localhost:8081/health | jq -r ".messages_last1min | type")" == "number" ]]'
 check "the health check of the container passes" 'in_app /usr/local/bin/healthcheck'
+components="$(in_app curl -s -m 5 localhost:8081/components)"
+check "/components: the decoder, the map decoder and the history of the map are ok" \
+    'jq -e ".decoder.status == \"ok\" and .map_decoder.status == \"ok\" and .history.status == \"ok\"" <<<"${components}"'
+check "/components: every stream is connected ($(jq -r '.streams | length' <<<"${components}" 2>/dev/null))" \
+    'jq -e "(.streams | length) >= 1 and ([.streams[].status] | unique) == [\"connected\"]" <<<"${components}"'
+check "/components: the graphs are ok and their last save did not fail" \
+    'jq -e ".graphs.status == \"ok\" and .graphs.last_save != \"failed\"" <<<"${components}"'
 first="$(in_app curl -s -m 5 localhost:8081/data/aircraft.json | jq -r .messages)"
 sleep 10
 second="$(in_app curl -s -m 5 localhost:8081/data/aircraft.json | jq -r .messages)"
@@ -187,6 +194,7 @@ for number in ${pages}; do
 done
 echo "  info  receivers with a map of their own: ${pages:-none}"
 echo "  info  graphs stored in /data: $(in_app bash -c 'du -sh /data/graphs1090 2>/dev/null | cut -f1')"
+echo "  info  last save of the graphs: $(jq -r '.graphs | if .last_save_time == null then .last_save else .last_save + ", " + (now - .last_save_time | floor | tostring) + " seconds ago" end' <<<"${components}" 2>/dev/null)"
 echo "  info  MLAT: $(jq -r '.mlat.status + " - " + .mlat.message' <<<"${status}")"
 
 if [[ "${DENY}" == "1" ]]; then

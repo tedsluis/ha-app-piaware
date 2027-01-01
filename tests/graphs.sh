@@ -70,6 +70,10 @@ size="$(http_body "${CLIENT_IP}" "${BASE}/${GRAPH}" | wc -c)"
 grep -q 'href="graphs1090/"' <<<"$(http_body "${CLIENT_IP}" "${BASE}/")" || fail "the start page has no link to the graphs"
 [[ "$(http_code 172.30.32.2 "http://${APP_IP}:8080/${GRAPH}")" == "200" ]] || fail "the graph through ingress"
 
+step "/components: the graphs are fresh, nothing was saved yet"
+wait_for_component '.graphs.status == "ok" and .graphs.statistics_age >= 0 and .graphs.statistics_age < 300
+    and .graphs.drawn_age >= 0 and .graphs.last_save == "none" and .graphs.last_save_time == null' 120
+
 step "the services run as their own user, the database is private"
 [[ "$(process_user '(/usr/bin/qemu[^ ]* )?/usr/sbin/collectd')" == "graphs1090" ]] || fail "collectd runs as $(process_user '(/usr/bin/qemu[^ ]* )?/usr/sbin/collectd')"
 [[ "$(process_user '(/usr/bin/|/bin/)?bash /usr/bin/bashio /usr/local/lib/piaware-app/graphs-save')" == "graphs1090" ]] \
@@ -99,6 +103,13 @@ wait_for_log "Graphs: continuing with the statistics stored in /data/graphs1090"
 [[ "$(app_exec stat -c '%U' /data/graphs1090/localhost.tar.gz)" == "graphs1090" ]] || fail "owner of the stored database"
 wait_until 60 "the restored database" has_rrd
 in_history || fail "the restored database lost the minutes of before the stop"
+# The save of the stop is what /components shows after the start
+wait_for_component '.graphs.last_save == "ok" and (.graphs.last_save_time | type) == "number"
+    and (now - .graphs.last_save_time) < 600' 30
+[[ "$(app_exec stat -c '%U %a' /run/piaware-app/components/graphs)" == "graphs1090 755" ]] \
+    || fail "the folder with the result of the save: $(app_exec stat -c '%U %a' /run/piaware-app/components/graphs)"
+[[ "$(app_exec stat -c '%U %a' /run/piaware-app/components/relay)" == "nobody 755" ]] \
+    || fail "the folder with the state of the relays: $(app_exec stat -c '%U %a' /run/piaware-app/components/relay)"
 
 step "a damaged stored database is not overwritten"
 stop_app
@@ -154,7 +165,7 @@ step "a stop of the hourly save waits for a write that is under way"
 # shellcheck disable=SC2016  # the script below must expand inside the container
 out="$("${ENGINE}" run --rm --network none --platform "linux/${ARCH}" --tmpfs /tmp \
     -e GRAPHS_SAVE_EVERY=1 --entrypoint /bin/bash "${IMAGE}" -c '
-    mkdir -p /tmp/graphs1090-cache
+    mkdir -p /tmp/graphs1090-cache /run/piaware-app/components/graphs
     printf "%s\n" "#!/bin/bash" "echo begin >> /tmp/writer.log" "sleep 4" "echo end >> /tmp/writer.log" \
         > /usr/local/share/graphs1090/writeback.sh
     /usr/bin/bashio /usr/local/lib/piaware-app/graphs-save &
@@ -162,8 +173,25 @@ out="$("${ENGINE}" run --rm --network none --platform "linux/${ARCH}" --tmpfs /t
     until grep -q begin /tmp/writer.log 2>/dev/null; do sleep 0.2; done
     kill -TERM "${pid}"
     wait "${pid}"
-    echo "exit $? $(tr "\n" " " < /tmp/writer.log)"' 2>&1 | tail -n 1)"
-[[ "${out}" == "exit 0 begin end " ]] || fail "the stop did not wait for the write: ${out}"
+    echo "exit $? $(tr "\n" " " < /tmp/writer.log)$(cut -d" " -f1 /run/piaware-app/components/graphs/save)"' 2>&1 | tail -n 1)"
+[[ "${out}" == "exit 0 begin end ok" ]] || fail "the stop did not wait for the write, or its result was not kept: ${out}"
+
+step "an hourly save that fails is said in the log and in /components"
+# shellcheck disable=SC2016  # the script below must expand inside the container
+out="$("${ENGINE}" run --rm --network none --platform "linux/${ARCH}" --tmpfs /tmp \
+    -e GRAPHS_SAVE_EVERY=1 --entrypoint /bin/bash "${IMAGE}" -c '
+    mkdir -p /tmp/graphs1090-cache /run/piaware-app/components/graphs
+    printf "%s\n" "#!/bin/bash" "echo FATAL: writeback failed" "exit 1" > /usr/local/share/graphs1090/writeback.sh
+    /usr/bin/bashio /usr/local/lib/piaware-app/graphs-save &
+    pid=$!
+    for _ in $(seq 1 100); do [[ -s /run/piaware-app/components/graphs/save ]] && break; sleep 0.2; done
+    sleep 1
+    kill -TERM "${pid}"
+    wait "${pid}"
+    echo "exit $? $(cut -d" " -f1 /run/piaware-app/components/graphs/save)"' 2>&1)"
+[[ "${out}" == *"Graphs: the statistics could not be saved to /data/graphs1090: FATAL: writeback failed"* ]] \
+    || fail "a failed hourly save is not in the log: ${out}"
+[[ "${out}" == *"exit 0 failed" ]] || fail "a failed hourly save is not kept for /components: ${out}"
 
 step "nothing secret in the log"
 no_secrets_in_log

@@ -63,6 +63,16 @@ jq -e '[.aircraft[] | select(.hex != "485020") | (.mlat | length)] | add == 0' <
 body="$(http_body "${CLIENT_IP}" "${BASE}/combined/data/receiver.json")"
 jq -e '.version and .lat and .lon' <<<"${body}" >/dev/null || fail "combined receiver.json: ${body}"
 
+step "/components shows every stream by its place in the options, connected"
+wait_for_component '[.streams[] | [.from, .source, .data, .to, .status]]
+    == [["external_receiver", null, "aircraft", "decoder", "connected"],
+        ["this_receiver", null, "aircraft", "map_decoder", "connected"],
+        ["extra_source", 1, "aircraft", "map_decoder", "connected"],
+        ["extra_source", 1, "mlat", "map_decoder", "connected"]]' 60
+wait_for_component '.map_decoder.status == "ok" and .map_decoder.aircraft >= 3 and .history.status == "ok"' 60
+body="$(http_body "${CLIENT_IP}" "${BASE}/components")"
+[[ "${body}" != *"${OTHER_IP}"* && "${body}" != *"${OWN_IP}"* ]] || fail "/components names the address of a receiver: ${body}"
+
 step "nothing can feed from the map decoder"
 # Every listening TCP socket of the container: local address and port. The
 # list is the one in DOCS.md ("Network"); piaware opens 30105 and 30106 only
@@ -103,8 +113,8 @@ step "every new service runs as the intended user"
     || fail "map decoder: $(process_user '/usr/bin/dump1090-fa .*--net-bi-port 31004')"
 [[ "$(process_user '/bin/bash /usr/local/share/tar1090/tar1090.sh')" == "tar1090" ]] \
     || fail "tar1090: $(process_user '/bin/bash /usr/local/share/tar1090/tar1090.sh')"
-[[ "$(process_user '(/usr/bin/)?socat -u -T 150 TCP:127.0.0.1:30005,connect-timeout=10,keepalive')" == "nobody" ]] \
-    || fail "relay: $(process_user '(/usr/bin/)?socat -u -T 150 TCP:127.0.0.1:30005,connect-timeout=10,keepalive')"
+[[ "$(process_user '(/usr/bin/)?socat -d -d -u -T 150 TCP:127.0.0.1:30005,connect-timeout=10,keepalive')" == "nobody" ]] \
+    || fail "relay: $(process_user '(/usr/bin/)?socat -d -d -u -T 150 TCP:127.0.0.1:30005,connect-timeout=10,keepalive')"
 [[ "$(process_user '(/usr/bin/|/bin/)?bash /usr/bin/bashio /usr/local/lib/piaware-app/relay-service map')" == "nobody" ]] \
     || fail "the relays of the map run as $(process_user '(/usr/bin/|/bin/)?bash /usr/bin/bashio /usr/local/lib/piaware-app/relay-service map')"
 out="$(root_processes)"
@@ -172,13 +182,18 @@ wait_for_log "Map: no data from ${OTHER_IP}:30005" 60
 wait_for_aircraft "${BASE}/combined/data/aircraft.json" "4840d6" 60 15
 app_running || fail "the container stopped when the extra source went away"
 [[ "$(http_code "${CLIENT_IP}" "${BASE}/health")" == "200" ]] || fail "/health is not 200 without the extra source"
+# /health cannot tell, /components can
+wait_for_component '[.streams[] | select(.from == "extra_source") | .status] == ["disconnected", "disconnected"]
+    and [.streams[] | select(.from != "extra_source") | .status] == ["connected", "connected"]' 60
 start_other
 wait_for_aircraft "${BASE}/combined/data/aircraft.json" "40621d 4840d6 485020" 90 15
+wait_for_component '[.streams[] | .status] | unique == ["connected"]' 60
 
 step "a receiver that disappears without closing the connection is noticed within two minutes"
 # As after a power cut: the packets are dropped, nothing closes the connection
 "${ENGINE}" network disconnect "${NETWORK}" "${OWN}"
 wait_for_log "No Beast data from ${OWN_IP}:30005" 110
+wait_for_component '.streams[0].from == "external_receiver" and .streams[0].status == "disconnected"' 10
 "${ENGINE}" network connect --ip "${OWN_IP}" "${NETWORK}" "${OWN}"
 wait_for_aircraft "${BASE}/data/aircraft.json" "4840d6" 90 15
 

@@ -1,0 +1,58 @@
+{
+  "decoder": {
+    "status": "ok",
+    "aircraft_json_age": 0
+  },
+  "map_decoder": {
+    "status": "ok",
+    "aircraft_json_age": 0,
+    "aircraft": 0
+  },
+  "history": {
+    "status": "ok",
+    "age": 7
+  },
+  "streams": [
+    {
+      "from": "external_receiver",
+      "source": null,
+      "data": "aircraft",
+      "to": "decoder",
+      "status": "disconnected",
+      "since": 1798822747
+    },
+    {
+      "from": "this_receiver",
+      "source": null,
+      "data": "aircraft",
+      "to": "map_decoder",
+      "status": "connected",
+      "since": 1798822747
+    },
+    {
+      "from": "extra_source",
+      "source": 1,
+      "data": "aircraft",
+      "to": "map_decoder",
+      "status": "disconnected",
+      "since": 1798822747
+    },
+    {
+      "from": "extra_source",
+      "source": 1,
+      "data": "mlat",
+      "to": "map_decoder",
+      "status": "disconnected",
+      "since": 1798822747
+    }
+  ],
+  "graphs": {
+    "status": "ok",
+    "statistics_age": 19,
+    "drawn_age": 39,
+    "last_save": "none",
+    "last_save_time": null
+  },
+  "app_version": "0.15.0",
+  "contract_version": 1
+}

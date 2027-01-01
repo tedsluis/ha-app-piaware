@@ -172,6 +172,20 @@ http_body() {
         --entrypoint curl "${IMAGE}" -s -m 10 "$2" || true
 }
 
+# wait_for_component <jq expression> <seconds>: until /components on port 8081
+# gives a body for which the expression is true
+wait_for_component() {
+    local body=""
+    for _ in $(seq 1 $(( ($2 + 4) / 5 ))); do
+        body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/components")"
+        if jq -e "$1" <<<"${body}" >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 5
+    done
+    fail "/components does not say '$1' within $2 seconds: ${body}"
+}
+
 # json_fields: the names of the fields in the JSON on stdin, two levels deep,
 # one per line. Values and the entries of lists do not count.
 json_fields() {

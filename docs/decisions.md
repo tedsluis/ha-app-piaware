@@ -1125,3 +1125,39 @@ AUD-002 (the release check does not tie the multi-arch image to the tested diges
 AUD-003 (the build is not reproducible to the bit), AUD-004 (both decoders share a user
 and a profile), AUD-009 (Renovate and the app linter) and AUD-011 (the address of a
 receiver page is looked up at start only).
+
+## D43. The state of every part on an endpoint of its own — decided (2027-01-01)
+
+**Status now:** valid.
+
+Finding AUD-005 of the second review: `/health` is about the decoder of this receiver
+alone, on purpose (D12, D37), so a map decoder that is down, an extra source that is away
+or graphs that stand still are seen by nobody but a reader of the log. Version 0.15.0.
+
+- **A new endpoint, `/components`, and no new field in `/health`.** The watchdog of Home
+  Assistant and the health check of the container read `/health`; whatever is added there
+  is one mistake away from restarting a working receiver. `/components` always answers
+  200, and nothing in the app reads it. `health.cgi` and `healthcheck` are unchanged.
+- **What it tells.** The decoder (by the rule of `/health`), the map decoder and the
+  number of aircraft on its map, the history of tar1090, every stream of Beast data with
+  its state and since when, the graphs (statistics written, graphs drawn) and the last
+  save of the statistics. All of it as words from a fixed list and as numbers.
+- **Where it comes from.** Files that the services write anyway, and two new kinds of
+  small state files in `/run/piaware-app/components`: one per relay, written by the relay
+  (user `nobody`), and one for the save of the graphs (user `graphs1090`). Each folder
+  belongs to its writer and everyone may read it; the web server only reads. The script
+  checks every line it reads against a pattern before it passes anything on, and does not
+  follow a link. No change to the AppArmor profile: `/run` was already writable for the
+  services and readable for the web server.
+- **How a relay knows that it is connected.** socat is started with `-d -d` and says
+  when both ends are connected; the relay reads its messages through a pipe. That costs
+  one more shell per relay. The alternative, "it has run for ten seconds, so it is
+  connected", is a guess.
+- **No addresses.** Port 8081 is open to other apps and, if the user publishes it, to the
+  network. An extra source is named by its place in the option, as in `/receiver/<n>/`.
+- **The contract stays at version 1.** A new endpoint is an addition.
+
+Not done: a sensor or a repair in Home Assistant that warns by itself. That is the work
+of an integration, which can now read the state. Not in the document either: whether
+aircraft are received at all (the fields of `/health` and the monitor of D37 tell that),
+and the reason why a source is away (it is in the log, with the address).

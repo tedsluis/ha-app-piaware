@@ -18,7 +18,7 @@ or supported by FlightAware.
 - Other receivers on your network can be added to the tar1090 map, for one
   picture of everything you receive. Each receiver keeps feeding by itself.
   A map and the graphs of each of them can be shown as extra tabs.
-- The local JSON (`aircraft.json`, `stats.json`, `/health`) is available to
+- The local JSON (`aircraft.json`, `stats.json`, `/health`, `/components`) is available to
   Home Assistant and other apps; see [docs/CONTRACT.md](docs/CONTRACT.md).
 
 ![The tar1090 map with all receivers in the Home Assistant sidebar](docs/screenshot.jpg)
