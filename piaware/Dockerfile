@@ -29,7 +29,7 @@ ARG MLAT_CLIENT_COMMIT=fe70767be859100176983b948140046b6ecdd34a
 # tar1090, the map of all receivers. It has no releases: pinned to a commit of
 # its master branch, which Renovate moves forward once a month.
 # renovate: datasource=git-refs packageName=https://github.com/wiedehopf/tar1090 branch=master
-ARG TAR1090_COMMIT=dfe4a8def98531b519279e29f910e4ca4df47d16
+ARG TAR1090_COMMIT=2658c46d962361cba11df30083af5d77ae73c21b
 # The aircraft database of Mictronics: registration and type for the list on the
 # map. A commit of its main branch, which is updated every week.
 # renovate: datasource=git-refs packageName=https://github.com/Mictronics/aircraft-database branch=main
@@ -356,6 +356,9 @@ RUN \
     mkdir -p /usr/share/doc/piaware-app \
     && printf '%s\n' \
         "Sources of the software in this image" \
+        "" \
+        "The app itself (its scripts, its configuration and the recipe of the image)" \
+        "is under the MIT licence: the file LICENSE in this folder." \
         "" \
         "The recipe of the image is piaware/Dockerfile in ${APP_SOURCE}," \
         "at the tag of this version. It builds the following from source, each at" \

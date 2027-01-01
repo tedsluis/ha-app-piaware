@@ -538,7 +538,10 @@ to make before the update.
 - The receiver position is only as private as `json_location_accuracy` and the
   ports you open: on port 8081 everyone on your network can read it, and the
   graphs of the whole machine too.
-- The log never shows a full feeder ID or the receiver position. It does show
+- The app filters the log: a full feeder ID and the receiver position are
+  removed in every form that piaware and the decoders print them today. A
+  later version of those programs could print them in a form the filter does
+  not know. The log does show
   the FlightAware user name the feeder is claimed by and the address of its
   statistics page, as piaware prints them; `/status.json` on port 8081 has
   that address too. Look for them before you paste a log somewhere.
@@ -551,8 +554,10 @@ to make before the update.
 
 ## What your browser fetches from others
 
-The app itself connects to FlightAware only. The pages in your browser fetch
-more, straight from your browser, so those services see your internet address
+The app itself connects to FlightAware, to the receivers you entered in the
+options (`external_host` and `extra_sources`: their Beast ports and, with
+`web_port`, their web pages) and, at every start, to Home Assistant for its
+location when the options have none. The pages in your browser fetch more, straight from your browser, so those services see your internet address
 and what was asked:
 
 - **Map tiles.** Both maps start with OpenStreetMap

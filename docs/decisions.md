@@ -1071,3 +1071,57 @@ Decisions:
 Not confirmed and therefore removed from `DOCS.md`: that the position for MLAT must be
 right "to within about ten metres"; FlightAware gives no number.
 
+## D42. After the review of 0.14.1: what is repaired and what is accepted — decided (2027-01-01)
+
+A second review by someone who did not build the app (2027-01-01, on tag `v0.14.1`)
+gave 13 findings, AUD-001 to AUD-013. Version 0.14.2 repairs five of them:
+
+- **AUD-012.** A release with the packages of the day, for the security update of
+  `collectd-core` (DSA-6740-1). The fault is in the network plugin, which the image does
+  not contain; the release is about being current (D36), not about a reachable fault.
+- **AUD-008.** Two checks in the tests passed without a measurement: `no_route_out` took
+  a failed read of the routes for "no route", and `tests/smoke.sh` looked at the
+  processes after the stop, when there are none. Both fail now when nothing could be
+  read. `no_route_out` lets one case through: an app that has already stopped, as in the
+  tests with options it refuses.
+- **AUD-013.** The MIT licence of the app is in the image. The build only sees the folder
+  `piaware/`, so the file is there a second time; `tests/lint.sh` keeps the two the same.
+- **AUD-010.** `DOCS.md` no longer says that the log "never" shows a feeder ID or the
+  position, nor that the app connects "to FlightAware only".
+- **AUD-007.** The finish script of collectd says in the log when the last save of the
+  graphs fails. The order in the script of graphs1090 already protects the stored copy:
+  it writes a new file first, and a failure before that point leaves the old one.
+
+The monthly update of tar1090 by Renovate (pull request 16, two commits in `script.js`
+and `layers.js`) is part of the same version, so that there is one release and not two.
+
+Planned next: **AUD-005**, a status per part (map decoder, sources, graphs) next to
+`/health`, without changing what `/health` and the Watchdog mean (D12, D37).
+
+**Accepted: AUD-006, the data of another receiver.** The web server passes on `data/`,
+`chunks/` and the images of the graphs of a receiver the administrator entered, with a
+type, a sandboxing policy and `nosniff` that the app sets itself (D38). The review asks
+for more: a list of allowed headers and endpoints, a check of the shape and the size of
+the JSON, and an origin of its own for this data. Not done, because:
+
+- lighttpd can remove or set named headers, but cannot pass on "only these"; it cannot
+  check JSON and has no limit on the size of an answer that it streams. A filter of our
+  own between the receiver and the browser would have to parse every answer, also the
+  compressed history, on a machine that is busy decoding;
+- behind the ingress of Home Assistant a page has one origin; a second one is not
+  available to an app;
+- the source is a receiver that the administrator chose and entered himself, the page
+  and the scripts are those of the app, and the review found no way to run code or to
+  get past the login.
+
+What remains is that such a receiver can send a very large or very slow answer and so
+spoil its own tab or the memory of the browser that shows it. That is accepted.
+Reconsider when a page of the app starts to use this data for more than a map and
+graphs, or when a fault in the way tar1090 draws it becomes known.
+
+**Left as they are for now**, without a decision on the substance: AUD-001 (the Beast
+inputs of the receiving decoder listen on the internal network, as `DOCS.md` says),
+AUD-002 (the release check does not tie the multi-arch image to the tested digests),
+AUD-003 (the build is not reproducible to the bit), AUD-004 (both decoders share a user
+and a profile), AUD-009 (Renovate and the app linter) and AUD-011 (the address of a
+receiver page is looked up at start only).

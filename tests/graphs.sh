@@ -117,6 +117,7 @@ stop_app
 ((SECONDS - started < 20)) || fail "the stop took $((SECONDS - started)) seconds with a failing collectd"
 [[ "$("${ENGINE}" inspect -f '{{.State.ExitCode}}' "${APP}")" == "0" ]] || fail "exit code after a stop with a failing collectd"
 [[ "$(app_data 'sha256sum < /data/graphs1090/localhost.tar.gz')" == "${before}" ]] || fail "the damaged database was overwritten"
+logged "Graphs: nothing saved at this stop" || fail "the stop does not say that nothing was saved"
 
 step "after three attempts the damaged database is set aside and the graphs start empty"
 start_app
@@ -132,6 +133,20 @@ kept="$(app_exec bash -c 'ls /data/graphs1090/localhost.tar.gz.unreadable-*')"
 stop_app
 # The stop wrote a new, readable database next to it
 app_data 'tar -tzf /data/graphs1090/localhost.tar.gz >/dev/null' || fail "no readable database after the stop"
+
+step "a last save that fails is said in the log"
+# The real finish script of collectd with a stand-in for the writer of
+# graphs1090 that fails the way it does on a full disk
+# shellcheck disable=SC2016  # the script below must expand inside the container
+out="$("${ENGINE}" run --rm --network none --platform "linux/${ARCH}" --tmpfs /tmp \
+    --entrypoint /bin/bash "${IMAGE}" -c '
+    printf "%s\n" "#!/bin/bash" "echo writing DB" "echo FATAL: writeback failed" "exit 1" \
+        > /usr/local/share/graphs1090/writeback.sh
+    /usr/bin/bashio /etc/s6-overlay/s6-rc.d/collectd/finish 0 0
+    echo "exit $?"' 2>&1)"
+[[ "${out}" == *"Graphs: the statistics could not be saved to /data/graphs1090: FATAL: writeback failed"* ]] \
+    || fail "a failed last save is not in the log: ${out}"
+[[ "${out}" == *"exit 0" ]] || fail "the finish script fails with a failed save: ${out}"
 
 step "a stop of the hourly save waits for a write that is under way"
 # The real script with a slow stand-in for the writer of graphs1090: a stop in

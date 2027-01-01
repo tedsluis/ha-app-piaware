@@ -116,9 +116,25 @@ start_app() {
 # no_route_out: the app container must not have a way to the internet, so that
 # piaware can never log in to FlightAware from a test. A default route (IPv4 or
 # IPv6) on anything but the loopback interface fails the test.
+#
+# The routes must really have been read: a failed read is not "no route". Only
+# an app that has already stopped (a test with options it refuses) is let
+# through without: a container that does not run sends nothing.
 no_route_out() {
     local routes
-    routes="$("${ENGINE}" exec "${APP}" cat /proc/net/route /proc/net/ipv6_route 2>/dev/null || true)"
+    # shellcheck disable=SC2016  # expanded inside the container
+    if ! routes="$("${ENGINE}" exec "${APP}" /bin/bash -c \
+        'cat /proc/net/route && if [[ -e /proc/net/ipv6_route ]]; then cat /proc/net/ipv6_route; fi' 2>/dev/null)"; then
+        if ! app_running; then
+            return 0
+        fi
+        "${ENGINE}" rm -f "${APP}" >/dev/null 2>&1 || true
+        fail "the routes of the app container could not be read: a test must never be able to reach FlightAware"
+    fi
+    if [[ "${routes}" != *Iface*Destination* ]]; then
+        "${ENGINE}" rm -f "${APP}" >/dev/null 2>&1 || true
+        fail "the routes of the app container are not a routing table: ${routes:0:80}"
+    fi
     if awk '($2 == "00000000" && $8 == "00000000" && $1 != "lo") \
             || ($1 == "00000000000000000000000000000000" && $2 == "00" && $NF != "lo") { found = 1 }
             END { exit !found }' <<<"${routes}"; then
@@ -344,18 +360,29 @@ SERVE
 }
 
 # loose_processes: the processes that are not root and yet have a capability in
-# use or in reach, or may gain privileges; nothing when all is well
+# use or in reach, or may gain privileges; nothing when all is well. The app
+# must run: processes that could not be looked at are a failure, not "all well".
 loose_processes() {
-    app_exec bash -c '
+    local out checked
+    out="$(app_exec bash -c '
+        checked=0
         for dir in /proc/[0-9]*; do
             [[ "$(awk "/^Uid:/ {print \$2}" "${dir}/status" 2>/dev/null)" =~ ^[1-9] ]] || continue
+            checked=$((checked + 1))
             caps="$(awk "/^CapEff:/ {print \$2}" "${dir}/status")$(awk "/^CapBnd:/ {print \$2}" "${dir}/status")"
             if [[ "${caps}" != "00000000000000000000000000000000" \
                 || "$(awk "/^NoNewPrivs:/ {print \$2}" "${dir}/status")" != "1" ]]; then
                 tr "\0" " " < "${dir}/cmdline" | cut -c1-80
                 echo
             fi
-        done' | grep . | sort -u || true
+        done
+        echo "checked=${checked}"')" \
+        || fail "the processes of the app could not be read (does it still run?)"
+    checked="$(sed -n 's/^checked=//p' <<<"${out}")"
+    if ! [[ "${checked}" =~ ^[0-9]+$ ]] || (( checked < 5 )); then
+        fail "only '${checked}' processes that are not root were looked at"
+    fi
+    grep -v '^checked=' <<<"${out}" | grep . | sort -u || true
 }
 
 # start_mock_socket: the Supervisor as it is reachable inside an app without a

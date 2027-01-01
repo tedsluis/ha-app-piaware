@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.14.2
+
+Maintenance after the review of 0.14.1. Existing installations need no action
+and nothing looks different.
+
+**Security update**
+
+- Built with the packages of the release day: `collectd-core` now has the
+  Debian security update DSA-6740-1. The fault it repairs is in the network
+  plugin of collectd, which is not in this image.
+
+**Updated**
+
+- tar1090 to its commit of 30 December 2026 (`2658c46`): values in generated
+  links are escaped, and the NASA GIBS layer is no longer blank.
+
+**Changed behaviour**
+
+- When the statistics of the graphs cannot be saved at a stop, the log says
+  so and why. Until now that last save failed in silence.
+
+**Also**
+
+- The MIT licence of the app itself is in the image, next to the list of
+  sources (`/usr/share/doc/piaware-app/`).
+- Documentation: the app also connects to the receivers you entered and, at
+  start, to Home Assistant, not to FlightAware only; and what the filter of
+  the log does is described as what it is, a filter for the forms known today.
+- Tests: two checks passed when what they look at could not be read (the
+  routes of a test container, and the processes of an app that had already
+  stopped). Both now fail then.
+
 ## 0.14.1
 
 Documentation. Existing installations need no action and nothing looks
