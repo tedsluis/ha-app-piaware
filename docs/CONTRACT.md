@@ -5,7 +5,7 @@ integration: where to reach it, which endpoints exist and what they return.
 Contract version: **1** (reported by `/health` as `contract_version`).
 
 First measured on app version 0.5.0 and kept up to date since; this text
-describes app version 0.14.1 with dump1090-fa 11.1 and piaware 11.1. Example
+describes app version 0.14.2 with dump1090-fa 11.1 and piaware 11.1. Example
 responses are in [`tests/fixtures/`](../tests/fixtures/); `tests/smoke.sh`
 compares the names of their fields with what the image gives.
 

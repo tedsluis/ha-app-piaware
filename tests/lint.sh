@@ -89,6 +89,15 @@ admin_panel() {
 }
 run "panel for administrators" admin_panel
 
+# The build only sees the folder piaware/, so the licence of the app is there a
+# second time, for the image
+# shellcheck disable=SC2329  # called through run
+same_licence() {
+    cmp -s LICENSE piaware/rootfs/usr/share/doc/piaware-app/LICENSE \
+        || { echo "    LICENSE and piaware/rootfs/usr/share/doc/piaware-app/LICENSE differ"; return 1; }
+}
+run "licence of the app in the image" same_licence
+
 # The app linter is named twice: here and in the Lint workflow
 # shellcheck disable=SC2329  # called through run
 same_app_linter() {

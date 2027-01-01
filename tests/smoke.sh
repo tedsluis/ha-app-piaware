@@ -86,7 +86,8 @@ echo "${count} aircraft"
 step "licences and sources are in the image"
 # shellcheck disable=SC2016  # expanded inside the container
 out="$(in_image '
-    for file in /usr/share/doc/piaware-app/SOURCES.txt /usr/local/share/tar1090/LICENSE \
+    for file in /usr/share/doc/piaware-app/SOURCES.txt /usr/share/doc/piaware-app/LICENSE \
+        /usr/local/share/tar1090/LICENSE \
         /usr/local/share/graphs1090/LICENSE /usr/share/doc/piaware/copyright \
         /usr/share/doc/dump1090-fa/copyright /usr/share/doc/lighttpd/copyright \
         /usr/share/doc/collectd-core/copyright /usr/share/doc/rrdtool/copyright \
@@ -314,14 +315,17 @@ sleep 12
 [[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/health")" == "200" ]] || fail "the decoder did not come back after a crash"
 app_running || fail "the container stopped after one crash"
 
+step "no service can gain rights: no capabilities, no-new-privileges"
+# While the app runs: after the stop there is no process left to look at
+loose="$(loose_processes)"
+[[ -z "${loose}" ]] || fail "a service has a capability or may gain privileges: ${loose}"
+
 step "stop"
 stop_app
 code="$("${ENGINE}" inspect -f '{{.State.ExitCode}}' "${APP}")"
 [[ "${code}" == "0" ]] || fail "exit code ${code} after stop"
 
-step "no service can gain rights: no capabilities, no-new-privileges, no setuid program in the image"
-loose="$(loose_processes)"
-[[ -z "${loose}" ]] || fail "a service has a capability or may gain privileges: ${loose}"
+step "no setuid program in the image"
 found="$(in_image 'find / -xdev -type f -perm /6000 2>/dev/null')"
 [[ -z "${found}" ]] || fail "programs with a setuid or setgid bit: ${found}"
 

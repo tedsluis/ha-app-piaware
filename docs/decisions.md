@@ -306,7 +306,7 @@ of the Home Assistant page, not the ingress path with its token.
 
 ## D23. Hardening results — decided (phase 5)
 
-**Status now:** changed by D25 (child profile), D37 (health) and D39 (decoder user, narrower profile); two statements are corrected in D41 (the ingress header, and what "does not log denials" means).
+**Status now:** changed by D25 (child profile), D37 (health) and D39 (decoder user, narrower profile); two statements are corrected in D41 (the ingress header, and "does not log denials": it does, in the audit journal).
 
 - **AppArmor (D16).** `piaware/apparmor.txt` lists what the app may do; there is no blanket
   `file,` rule. The image is read-only for the app, writes go to `/data`, `/tmp`, `/run` and
@@ -890,7 +890,7 @@ behaviour back.
 
 ## D39. Hardening: no program of a service runs as root, and none can become it — decided (2026-12-28)
 
-**Status now:** valid. D41 makes the statement about denials precise and stops the token from being issued.
+**Status now:** valid, except the paragraph "AppArmor denials are not logged": they are logged, in the audit journal, see D41. D41 also stops the token from being issued.
 
 Approved by the owner (review findings SEC-001, SEC-002, SEC-004 and SEC-005).
 
@@ -1010,11 +1010,19 @@ Corrections to earlier decisions:
 - **D23, ingress header.** Since Home Assistant 2026.12 Core sends both
   `X-Forwarded-Prefix` and `X-Ingress-Path`; the second is deprecated and goes in
   2027.12. The app needs neither and removes both from what it passes on.
-- **D23 and D39, denials.** "Home Assistant OS does not log AppArmor denials" means: on
-  the Yellow (Home Assistant OS 18.5) a refused action leaves no line in the kernel log
-  and none in the audit part of the journal, which is empty there. Checked on 2026-12-28
-  for the four refusals of D39. The kernel is built with audit support, so another
-  version or machine may differ; the conclusion of D39 stands either way.
+- **D23 and D39, denials.** Corrected on 2026-12-29; versions 0.14.1 and older say
+  otherwise here. Home Assistant OS does log AppArmor denials: not in the kernel log,
+  but in the audit part of the journal. The check of 2026-12-28 that called that part
+  empty was wrong: it ran `journalctl` on a login that does not have that program, and
+  an empty answer was read as "no lines". Read through the Supervisor
+  (`/host/logs/identifiers/audit`) on the Yellow, the journal holds the denials of this
+  app. For the installed app they are: collectd's Python trying to write `__pycache__`
+  in the image, `chmod` of `/var/cache/fontconfig` and the capability `fsetid` for it,
+  the decoder reading `/etc/gai.conf`, and what `tests/device.sh` provokes on purpose
+  (`find` over the image, the refusals of `--deny`, reading `/proc` of the decoder).
+  None of these breaks a function. So "no denials" in the kernel log was never
+  evidence (D39 is right about that), but the audit journal is, and a trial of a
+  changed profile has to read it.
 - **D23, loading the profile.** The Supervisor loads the profile on install and update,
   and also when an app is restored from a backup; not on rebuild.
 - **D21, `breaking_versions`.** Supervisor 2026.12.4 reads the list of the installed
@@ -1063,3 +1071,57 @@ Decisions:
 Not confirmed and therefore removed from `DOCS.md`: that the position for MLAT must be
 right "to within about ten metres"; FlightAware gives no number.
 
+## D42. After the review of 0.14.1: what is repaired and what is accepted — decided (2027-01-01)
+
+A second review by someone who did not build the app (2027-01-01, on tag `v0.14.1`)
+gave 13 findings, AUD-001 to AUD-013. Version 0.14.2 repairs five of them:
+
+- **AUD-012.** A release with the packages of the day, for the security update of
+  `collectd-core` (DSA-6740-1). The fault is in the network plugin, which the image does
+  not contain; the release is about being current (D36), not about a reachable fault.
+- **AUD-008.** Two checks in the tests passed without a measurement: `no_route_out` took
+  a failed read of the routes for "no route", and `tests/smoke.sh` looked at the
+  processes after the stop, when there are none. Both fail now when nothing could be
+  read. `no_route_out` lets one case through: an app that has already stopped, as in the
+  tests with options it refuses.
+- **AUD-013.** The MIT licence of the app is in the image. The build only sees the folder
+  `piaware/`, so the file is there a second time; `tests/lint.sh` keeps the two the same.
+- **AUD-010.** `DOCS.md` no longer says that the log "never" shows a feeder ID or the
+  position, nor that the app connects "to FlightAware only".
+- **AUD-007.** The finish script of collectd says in the log when the last save of the
+  graphs fails. The order in the script of graphs1090 already protects the stored copy:
+  it writes a new file first, and a failure before that point leaves the old one.
+
+The monthly update of tar1090 by Renovate (pull request 16, two commits in `script.js`
+and `layers.js`) is part of the same version, so that there is one release and not two.
+
+Planned next: **AUD-005**, a status per part (map decoder, sources, graphs) next to
+`/health`, without changing what `/health` and the Watchdog mean (D12, D37).
+
+**Accepted: AUD-006, the data of another receiver.** The web server passes on `data/`,
+`chunks/` and the images of the graphs of a receiver the administrator entered, with a
+type, a sandboxing policy and `nosniff` that the app sets itself (D38). The review asks
+for more: a list of allowed headers and endpoints, a check of the shape and the size of
+the JSON, and an origin of its own for this data. Not done, because:
+
+- lighttpd can remove or set named headers, but cannot pass on "only these"; it cannot
+  check JSON and has no limit on the size of an answer that it streams. A filter of our
+  own between the receiver and the browser would have to parse every answer, also the
+  compressed history, on a machine that is busy decoding;
+- behind the ingress of Home Assistant a page has one origin; a second one is not
+  available to an app;
+- the source is a receiver that the administrator chose and entered himself, the page
+  and the scripts are those of the app, and the review found no way to run code or to
+  get past the login.
+
+What remains is that such a receiver can send a very large or very slow answer and so
+spoil its own tab or the memory of the browser that shows it. That is accepted.
+Reconsider when a page of the app starts to use this data for more than a map and
+graphs, or when a fault in the way tar1090 draws it becomes known.
+
+**Left as they are for now**, without a decision on the substance: AUD-001 (the Beast
+inputs of the receiving decoder listen on the internal network, as `DOCS.md` says),
+AUD-002 (the release check does not tie the multi-arch image to the tested digests),
+AUD-003 (the build is not reproducible to the bit), AUD-004 (both decoders share a user
+and a profile), AUD-009 (Renovate and the app linter) and AUD-011 (the address of a
+receiver page is looked up at start only).

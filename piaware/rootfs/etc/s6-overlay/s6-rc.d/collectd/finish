@@ -11,8 +11,22 @@ source /usr/local/lib/piaware-app/common.sh
 readonly EXIT_CODE="${1}"
 readonly SIGNAL="${2:-0}"
 
-# Refuses by itself when the stored database was not read at start-up
-/usr/local/lib/piaware-app/as-user graphs1090 /bin/bash /usr/share/graphs1090/writeback.sh >/dev/null 2>&1 || true
+# The script refuses by itself when the stored database was not read at
+# start-up, or when collectd has not written anything yet: the copy in /data is
+# then left as it is. Any other failure (a full disk, for example) costs the
+# statistics since the last hourly save and is said in the log. The script
+# writes a new file first and only then replaces the stored one.
+if ! output="$(/usr/local/lib/piaware-app/as-user graphs1090 /bin/bash /usr/share/graphs1090/writeback.sh 2>&1)"; then
+    reason="$(grep -v '^\[ERROR\]' <<<"${output}" | tail -n 1)"
+    case "${reason}" in
+        "readback didn't complete"* | *"collectd hasn't been running long"*)
+            bashio::log.info "Graphs: nothing saved at this stop; the statistics in ${GRAPHS_STORE_DIR} stay as they are"
+            ;;
+        *)
+            bashio::log.warning "Graphs: the statistics could not be saved to ${GRAPHS_STORE_DIR}: ${reason:-no message}"
+            ;;
+    esac
+fi
 
 if [[ "${EXIT_CODE}" -eq 0 ]]; then
     exit 0
