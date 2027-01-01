@@ -17,6 +17,7 @@ for the tests of a Home Assistant integration.
 | `health.json` | `/health` | live system, status 200; the fields of 0.11.0 added by hand from `status.json` and `stats.json` |
 | `health_stale.json` | `/health` | test container with a frozen decoder, status 503 |
 | `health_no_decoder.json` | `/health` | test container in RTL-SDR mode without a stick, status 503 |
+| `components.json` | `/components` | test container with an external receiver and one extra source that both do not exist: three streams are `disconnected` |
 
 The files are real responses, pretty-printed, with these changes:
 

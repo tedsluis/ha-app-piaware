@@ -55,6 +55,8 @@ body="$(http_body "${CLIENT_IP}" "${BASE}/health")"
 [[ "$(http_code "${CLIENT_IP}" "${BASE}/health")" == "503" ]] || fail "/health is not 503 without a decoder"
 jq -e '.status == "no_decoder" and .aircraft_json_age == -1 and .messages_last1min == null' <<<"${body}" >/dev/null \
     || fail "/health without a decoder: ${body}"
+wait_for_component '.decoder.status == "no_decoder" and .decoder.aircraft_json_age == -1
+    and .map_decoder.status == "ok"' 60
 # A restart of the app does not bring a stick back
 app_exec /usr/local/bin/healthcheck >/dev/null || fail "the HEALTHCHECK command fails while the app waits for the stick"
 wait_for_aircraft "${BASE}/combined/data/aircraft.json" "40621d" 60

@@ -4,6 +4,8 @@
 # graphs-save: once an hour writes the database of the graphs from memory to
 # /data. Started by the service graphs-save as the user of the graphs.
 #
+# The result of every write is kept for /components.
+#
 # A stop waits for a write that is under way: when the app stops, collectd
 # writes the database once more, and two writers must never run at once.
 # ==============================================================================
@@ -43,7 +45,10 @@ while (( ! stopping )); do
         if wait "${writer}"; then result=0; else result=$?; fi
         kill -0 "${writer}" 2>/dev/null || break
     done
-    if (( result != 0 )) && (( ! stopping )); then
+    if (( result == 0 )); then
+        write_mark "${GRAPHS_SAVE_MARK}" "ok $(date +%s)" || true
+    elif (( ! stopping )); then
+        write_mark "${GRAPHS_SAVE_MARK}" "failed $(date +%s)" || true
         bashio::log.warning "Graphs: the statistics could not be saved to ${GRAPHS_STORE_DIR}: $(tail -n 1 "${OUTPUT}" 2>/dev/null)"
     fi
 done

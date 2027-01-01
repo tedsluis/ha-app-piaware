@@ -395,6 +395,13 @@ aircraft are received; for that the answer also has the number of messages of
 the last minute and the four indicators of piaware (piaware, FlightAware,
 MLAT, radio).
 
+`/components` (since 0.15.0) tells what `/health` leaves out: whether the map
+of all receivers is refreshed, whether each of your other receivers is
+connected and since when, whether the graphs are up to date and when their
+statistics were last saved. It always answers 200 and never restarts anything;
+the watchdog keeps looking at `/health`. The addresses of your receivers are
+not in it: an extra source is named by its place in the option.
+
 ## Troubleshooting
 
 **The stick is not found.** The log shows

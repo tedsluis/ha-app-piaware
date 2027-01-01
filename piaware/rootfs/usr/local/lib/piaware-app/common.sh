@@ -47,6 +47,13 @@ export DECODER_FAILURES_FILE="${STATE_DIR}/decoder.failures"
 export DECODER_STARTED_FILE="${STATE_DIR}/decoder.started"
 # The relays run as nobody and keep the last message of socat here
 export RELAY_STATE_DIR="${STATE_DIR}/relay"
+# What /components reads: every relay keeps the state of its connection here
+# (written by nobody), and the hourly save of the graphs its last result
+# (written by the user of the graphs). Everyone may read, only the owner writes.
+export COMPONENTS_DIR="${STATE_DIR}/components"
+export RELAY_STATUS_DIR="${COMPONENTS_DIR}/relay"
+export GRAPHS_STATUS_DIR="${COMPONENTS_DIR}/graphs"
+export GRAPHS_SAVE_MARK="${GRAPHS_STATUS_DIR}/save"
 export UUID_REGEX='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 
 # option <name> [default]: value from options.json; missing, null and "" give the default.
@@ -69,10 +76,11 @@ short_id() {
 }
 
 # extra_sources: one line per extra source that is used,
-# "<host> <port> <mlat port or ->"
+# "<number in the list of the options> <host> <port> <mlat port or ->"
 extra_sources() {
-    jq -r '.[] | select(. != null)
-        | [.host, (.port // 30005), (.mlat_port // "-")] | map(tostring) | join(" ")' \
+    jq -r 'to_entries[] | select(.value != null)
+        | [(.key + 1), .value.host, (.value.port // 30005), (.value.mlat_port // "-")]
+        | map(tostring) | join(" ")' \
         "${SOURCES_FILE}" 2>/dev/null || true
 }
 
@@ -181,6 +189,12 @@ usb_groups() {
             stat -c %g "${file}" 2>/dev/null || true
         fi
     done | sort -un | paste -sd, -
+}
+
+# write_mark <file> <text>: replaces a small state file in one step, so that a
+# reader never sees half a line
+write_mark() {
+    printf '%s\n' "$2" > "$1.new" && mv -f "$1.new" "$1"
 }
 
 # restart_after <service> <seconds>: called by a finish script after a failure.

@@ -228,6 +228,23 @@ jq -e '(.messages_last1min == null or (.messages_last1min | type) == "number")
     and .piaware == "green" and .flightaware == "red"
     and (.mlat | test("^(green|amber|red|unknown)$")) and (.radio | test("^(green|amber|red|unknown)$"))' \
     <<<"${body}" >/dev/null || fail "health, the information fields: ${body}"
+
+step "/components tells the state of every part"
+[[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/components")" == "200" ]] || fail "/components is not 200"
+wait_for_component '.decoder.status == "ok" and .map_decoder.status == "ok" and .history.status == "ok"
+    and (.map_decoder.aircraft | type) == "number" and .contract_version == 1
+    and (.app_version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' 60
+# The receiver of this test does not exist; the decoder itself feeds the map
+wait_for_component '[.streams[] | [.from, .source, .data, .to, .status]]
+    == [["external_receiver", null, "aircraft", "decoder", "disconnected"],
+        ["this_receiver", null, "aircraft", "map_decoder", "connected"]]
+    and ([.streams[] | .since | type] | unique) == ["number"]' 60
+wait_for_component '.graphs.last_save == "none" and .graphs.last_save_time == null
+    and (.graphs.status | test("^(ok|stale)$"))' 10
+body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/components")"
+[[ "${body}" != *"192.0.2.1"* ]] || fail "/components names the address of a receiver: ${body}"
+[[ "$(http_code "${INGRESS_IP}" "http://${APP_IP}:8080/components")" == "200" ]] || fail "/components through ingress"
+
 body="$(http_body 172.30.32.20 "http://${APP_IP}:8081/skyaware/")"
 [[ "${body}" == *"SkyAware"* ]] || fail "the page on /skyaware/ is not SkyAware"
 [[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/data/")" == "403" ]] || fail "directory listing is not refused"
@@ -239,7 +256,8 @@ step "the fixtures of the contract have the fields this image gives"
 # added, renamed or dropped must show up here. Compared: the names of the
 # fields, two levels deep, of the fixtures that were made in a test container.
 for pair in /data/aircraft.json=aircraft_empty.json /data/stats.json=stats_no_receiver.json \
-    /status.json=status_offline.json /health=health.json /data/receiver.json=receiver.json; do
+    /status.json=status_offline.json /health=health.json /data/receiver.json=receiver.json \
+    /components=components.json; do
     body="$(http_body 172.30.32.20 "http://${APP_IP}:8081${pair%%=*}")"
     out="$(diff <(json_fields < "$(dirname "$0")/fixtures/${pair##*=}") <(json_fields <<<"${body}") || true)"
     [[ -z "${out}" ]] || fail "${pair%%=*} differs from tests/fixtures/${pair##*=} (< fixture, > image): ${out}"
@@ -290,6 +308,9 @@ sleep 66
 [[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/health")" == "503" ]] || fail "/health is not 503 with a stopped decoder"
 [[ "$(http_body 172.30.32.20 "http://${APP_IP}:8081/health" | jq -r '.status')" == "stale" ]] || fail "/health does not say 'stale'"
 app_exec /usr/local/bin/healthcheck >/dev/null && fail "the HEALTHCHECK command still passes"
+# /components says the same, and stays 200: nothing restarts the app on it
+[[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/components")" == "200" ]] || fail "/components is not 200 with a stopped decoder"
+wait_for_component '.decoder.status == "stale" and .decoder.aircraft_json_age >= 60' 10
 app_exec bash -c 'for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/dev/null | grep -Eq "^(/usr/bin/qemu[^ ]* )?/usr/bin/dump1090-fa " && kill -CONT "${d#/proc/}"; done; true'
 sleep 5
 [[ "$(http_code 172.30.32.20 "http://${APP_IP}:8081/health")" == "200" ]] || fail "/health does not recover"

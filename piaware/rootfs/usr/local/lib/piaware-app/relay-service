@@ -31,25 +31,55 @@ stop_relays() {
 }
 trap 'stop_relays; exit 0' TERM INT HUP
 
-# relay <number> <message> <socat source> <port of the decoder> <seconds between attempts> [silence limit]
+# relay_watch <error file> <status file> <what is relayed>: reads what socat
+# says while it runs. Its errors are kept for the log; the line that says that
+# both ends are connected sets the state that /components shows.
+relay_watch() {
+    local line
+    : > "$1"
+    while IFS= read -r line; do
+        case "${line}" in
+            *" N starting data transfer loop"*) write_mark "$2" "connected $(date +%s) $3" || true ;;
+            *" E "*) printf '%s\n' "${line}" >> "$1" ;;
+            *) ;;
+        esac
+    done
+}
+
+# relay <number> <what> <message> <socat source> <port of the decoder> <seconds between attempts> [silence limit]
 # A source that is away is reported at once and then every twentieth attempt.
 # The silence limit is only for a decoder: a port with MLAT results can be
 # silent for a long time.
+# <what> is for /components: "external", "receiver", "aircraft:<n>" or
+# "mlat:<n>", with the number of the extra source in the options. The state is
+# "connecting" until the first attempt ends, then "connected" or "disconnected"
+# with the time since when; attempts while a source is away do not change it.
 relay() {
-    local number="$1" message="$2" source="$3" target="$4" delay="$5" silence="${6:-0}"
+    local number="$1" what="$2" message="$3" source="$4" target="$5" delay="$6" silence="${7:-0}"
     local error_file="${RELAY_STATE_DIR}/${MODE}.${number}.err"
-    local attempts=0 started reason limit=()
+    local status_file="${RELAY_STATUS_DIR}/${MODE}.${number}"
+    local attempts=0 started reason state limit=()
+    # This relay is a process of its own: a command that fails must not end it
+    set +o errexit +o pipefail
+    write_mark "${status_file}" "connecting $(date +%s) ${what}"
     # socat takes "-T 0" as "stop at once", so the option is left out for "no limit"
     if (( silence > 0 )); then
         limit=(-T "${silence}")
     fi
     while true; do
         started="$(date +%s)"
-        if socat -u "${limit[@]}" "${source},${BEAST_SOURCE_OPTIONS}" \
-            "TCP:127.0.0.1:${target}" 2>"${error_file}"; then
+        # The messages of socat go through relay_watch; the exit code is socat's
+        socat -d -d -u "${limit[@]}" "${source},${BEAST_SOURCE_OPTIONS}" \
+            "TCP:127.0.0.1:${target}" 2>&1 | relay_watch "${error_file}" "${status_file}" "${what}"
+        if (( PIPESTATUS[0] == 0 )); then
             reason="connection closed"
         else
             reason="$(tail -n 1 "${error_file}" | sed 's/^.* E //')"
+            reason="${reason:-no message}"
+        fi
+        read -r state _ < "${status_file}" || state=""
+        if [[ "${state}" != "disconnected" ]]; then
+            write_mark "${status_file}" "disconnected $(date +%s) ${what}"
         fi
         # A connection that lasted counts as a new start
         if (( $(date +%s) - started >= 60 )); then
@@ -73,16 +103,16 @@ case "${MODE}" in
     beast)
         wait_for_port "${BEAST_INPUT_PORT}" 15
         bashio::log.info "Relaying Beast data from ${EXTERNAL_HOST}:${EXTERNAL_PORT}"
-        start_relay "No Beast data from ${EXTERNAL_HOST}:${EXTERNAL_PORT}" \
+        start_relay external "No Beast data from ${EXTERNAL_HOST}:${EXTERNAL_PORT}" \
             "$(socat_source "${EXTERNAL_HOST}" "${EXTERNAL_PORT}")" "${BEAST_INPUT_PORT}" 30 "${BEAST_SILENCE_LIMIT}"
         ;;
     map)
         wait_for_port "${MAP_BEAST_PORT}" 15
         wait_for_port 30005 15
-        start_relay "Map: no data from this receiver" "TCP:127.0.0.1:30005" "${MAP_BEAST_PORT}" 5 "${BEAST_SILENCE_LIMIT}"
+        start_relay receiver "Map: no data from this receiver" "TCP:127.0.0.1:30005" "${MAP_BEAST_PORT}" 5 "${BEAST_SILENCE_LIMIT}"
 
         added=" "
-        while read -r host port mlat_port; do
+        while read -r source_number host port mlat_port; do
             [[ -n "${host}" ]] || continue
             if [[ "${RECEIVER_TYPE:-rtlsdr}" == "external" && "${host,,}" == "${EXTERNAL_HOST,,}" && "${port}" == "${EXTERNAL_PORT}" ]]; then
                 # Its aircraft already arrive through the decoder of this app
@@ -92,12 +122,12 @@ case "${MODE}" in
             else
                 added+="${host,,}:${port} "
                 bashio::log.info "Map: adding the aircraft of ${host}:${port}"
-                start_relay "Map: no data from ${host}:${port}" "$(socat_source "${host}" "${port}")" \
+                start_relay "aircraft:${source_number}" "Map: no data from ${host}:${port}" "$(socat_source "${host}" "${port}")" \
                     "${MAP_BEAST_PORT}" 30 "${BEAST_SILENCE_LIMIT}"
             fi
             if [[ "${mlat_port}" != "-" ]]; then
                 bashio::log.info "Map: adding the MLAT results of ${host}:${mlat_port}"
-                start_relay "Map: no data from ${host}:${mlat_port}" "$(socat_source "${host}" "${mlat_port}")" \
+                start_relay "mlat:${source_number}" "Map: no data from ${host}:${mlat_port}" "$(socat_source "${host}" "${mlat_port}")" \
                     "${MAP_BEAST_PORT}" 30
             fi
         done < <(extra_sources)

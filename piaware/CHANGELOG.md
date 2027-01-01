@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.15.0
+
+Existing installations need no action and nothing looks different.
+
+**New**
+
+- `/components` on port 8081: the state of every part of the app in one JSON
+  document. It tells what `/health` leaves out: whether the map of all
+  receivers is refreshed, whether each extra source is connected and since
+  when, whether the graphs are up to date and when their statistics were last
+  saved. It always answers 200; the watchdog and the health check of the
+  container keep looking at `/health`, which did not change. The addresses of
+  your receivers are not in it. See `docs/CONTRACT.md` of the repository,
+  section 3.7.
+
+**Also**
+
+- Each relay of Beast data keeps the state of its connection, and the hourly
+  save of the graphs its last result, for `/components`. What the log says
+  about a source that is away did not change.
+- The tests and `tests/device.sh` check the new endpoint, also while a source
+  goes away and comes back.
+
 ## 0.14.2
 
 Maintenance after the review of 0.14.1. Existing installations need no action

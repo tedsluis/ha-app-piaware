@@ -19,12 +19,15 @@ bashio::log.level "$(option log_level info)"
 
 # --- state of an earlier start --------------------------------------------------
 # The pauses and counters of the services do not outlive a restart of the app
-mkdir -p "${STATE_DIR}" "${RELAY_STATE_DIR}"
+rm -rf "${COMPONENTS_DIR:?}"
+mkdir -p "${STATE_DIR}" "${RELAY_STATE_DIR}" "${RELAY_STATUS_DIR}" "${GRAPHS_STATUS_DIR}"
 rm -f "${STATE_DIR}"/*.pause "${STATE_DIR}"/decoder.* "${STATE_DIR}"/collectd.* \
     "${RELAY_STATE_DIR:?}"/*
 # The relays run as nobody; only they write here
-chown nobody "${RELAY_STATE_DIR}"
+chown nobody "${RELAY_STATE_DIR}" "${RELAY_STATUS_DIR}"
 chmod 700 "${RELAY_STATE_DIR}"
+# What /components shows: the web server reads it, only the owner writes
+chmod 755 "${COMPONENTS_DIR}" "${RELAY_STATUS_DIR}" "${GRAPHS_STATUS_DIR}"
 
 # --- extra sources --------------------------------------------------------------
 # An entry with an error is left out, with a warning: the map then misses that
@@ -76,6 +79,12 @@ chown -R -h graphs1090 "${GRAPHS_DB_DIR}" "${GRAPHS_PNG_DIR}" "${GRAPHS_HTML_DIR
     "${GRAPHS_STORE_DIR}"
 chmod 755 "${GRAPHS_DB_DIR}" "${GRAPHS_PNG_DIR}" "${GRAPHS_HTML_DIR}"
 chmod 700 "${GRAPHS_STORE_DIR}"
+# For /components: when the stored database was last written, before this
+# start. The folder is handed to the user of the graphs after this line.
+if [[ -f "${GRAPHS_STORE_DIR}/localhost.tar.gz" ]]; then
+    write_mark "${GRAPHS_SAVE_MARK}" "ok $(stat -c %Y "${GRAPHS_STORE_DIR}/localhost.tar.gz")"
+fi
+chown -R -h graphs1090 "${GRAPHS_STATUS_DIR}"
 ln -sfn "${GRAPHS_DB_DIR}" /run/collectd
 ln -sfn "${GRAPHS_PNG_DIR}" /run/graphs1090
 

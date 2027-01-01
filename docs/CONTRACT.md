@@ -5,7 +5,7 @@ integration: where to reach it, which endpoints exist and what they return.
 Contract version: **1** (reported by `/health` as `contract_version`).
 
 First measured on app version 0.5.0 and kept up to date since; this text
-describes app version 0.14.2 with dump1090-fa 11.1 and piaware 11.1. Example
+describes app version 0.15.0 with dump1090-fa 11.1 and piaware 11.1. Example
 responses are in [`tests/fixtures/`](../tests/fixtures/); `tests/smoke.sh`
 compares the names of their fields with what the image gives.
 
@@ -45,7 +45,7 @@ Supervisor discovery is described in section 5.
 - The endpoints in section 3 answer with `application/json`, also `/health`
   with status 503. An error of the web server itself (403, 404) is a small
   HTML page. The data endpoints send `Cache-Control: no-cache`, `/health`
-  sends `no-store`.
+  and `/components` send `no-store`.
 - The files under `/data/` and `/combined/data/` are replaced atomically, so a
   response is never a partial document.
 - A file that does not exist yet gives 404. This happens for a few seconds
@@ -243,18 +243,65 @@ Differences with 3.3:
 `/combined/data/stats.json` exists as well, but the counters in its `local`
 block stay zero (the map decoder has no radio); use 3.4 for statistics. `/health` and `/status.json`
 are about this receiver only: a map decoder that is down, or an extra source
-that is away, does not change them. To detect that, compare `now` in
-`/combined/data/aircraft.json` with the clock.
+that is away, does not change them. To detect that, use `/components` (3.7);
+before 0.15.0, compare `now` in `/combined/data/aircraft.json` with the clock.
 
 Use `/data/` for sensors about this receiver, and `/combined/data/` to show or
 count everything the user receives.
+
+### 3.7 `/components`
+
+Since app version 0.15.0. The state of every part of the app in one document:
+what `/health` leaves out on purpose. Always status 200 while the web server
+runs; a part that is down shows in the body, never in the status code. Nothing
+in the app acts on it: the watchdog of Home Assistant and the health check of
+the container keep looking at `/health` only. Poll at most once every ten
+seconds.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `decoder.status` | string | the decoder of this receiver, by the rule of `/health`: `ok`, `stale` or `no_decoder` |
+| `decoder.aircraft_json_age` | integer, seconds | as in `/health`; `-1` when the file does not exist |
+| `map_decoder.status` | string | `ok` when the map decoder refreshed `/combined/data/aircraft.json` less than 60 seconds ago, otherwise `stale` |
+| `map_decoder.aircraft_json_age` | integer, seconds | age of that file; `-1` when it does not exist |
+| `map_decoder.aircraft` | integer or null | aircraft on the map of all receivers; `null` when the status is not `ok` |
+| `history.status` | string | the history of the tar1090 map: `ok` when it was written less than 120 seconds ago, otherwise `stale` |
+| `history.age` | integer, seconds | age of the newest piece of history; `-1` when there is none |
+| `streams` | array | one object per stream of Beast data that the app fetches or passes on, see below; the order is fixed |
+| `graphs.status` | string | `ok` when the statistics were written less than 300 seconds ago and a graph was drawn less than 600 seconds ago, otherwise `stale` |
+| `graphs.statistics_age`, `graphs.drawn_age` | integer, seconds | age of the newest statistics and of the newest graph; `-1` when there are none |
+| `graphs.last_save` | string | the last write of the statistics to storage: `ok`, `failed`, or `none` when there is no stored copy yet. After a start it is the save of before that start |
+| `graphs.last_save_time` | integer, Unix seconds, or null | when that was; `null` with `none` |
+| `app_version`, `contract_version` | | as in `/health` |
+
+Each object in `streams`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `from` | string | `external_receiver`: the receiver of `receiver_type: external`; `this_receiver`: the decoder of this app, on its way to the map; `extra_source`: an entry of the option `extra_sources` |
+| `source` | integer or null | for `extra_source` the place of the entry in the option, counted from 1, the same number as in `/receiver/<n>/`; otherwise `null` |
+| `data` | string | `aircraft` (the Beast port) or `mlat` (the port with MLAT results) |
+| `to` | string | `decoder` or `map_decoder` |
+| `status` | string | `connected`; `disconnected`: the source refuses, is away, or was dropped after 150 seconds of silence, and the app tries again every 5 or 30 seconds; `connecting`: only during the first attempt after a start |
+| `since` | integer, Unix seconds | since when the stream has this status. Attempts while a source stays away do not change it |
+
+The addresses of the receivers are not in this document. A stream with
+`data: mlat` can be `connected` and silent for a long time: MLAT results only
+come while that receiver takes part in MLAT. An entry of `extra_sources` that
+the app refused at start is not in the list, and an entry that is the same as
+another has one stream.
+
+With `receiver_type: rtlsdr` there is no `external_receiver` stream, and
+without extra sources the list has one entry, `this_receiver`.
+
+Fixture: `components.json`.
 
 ## 4. Checking compatibility
 
 | Field | Where | Use |
 |---|---|---|
-| `contract_version` | `/health` | raised when a field in this document is removed or changes meaning; adding fields does not raise it |
-| `app_version` | `/health` | for diagnostics and for minimum-version checks |
+| `contract_version` | `/health`, `/components` | raised when a field in this document is removed or changes meaning; adding fields does not raise it |
+| `app_version` | `/health`, `/components` | for diagnostics and for minimum-version checks |
 | `version` | `/data/receiver.json` | dump1090-fa |
 | `piaware_version`, `dump1090_version` | `/status.json` | piaware and the decoder |
 
